@@ -98,10 +98,14 @@ export async function fetchYahooChart(symbol, { range = '1mo', interval = '1d', 
     throw new ProxyNotConfiguredError();
   }
 
+  const p1 = Number.isFinite(period1) ? Math.floor(period1) : NaN;
+  const p2 = Number.isFinite(period2) ? Math.floor(period2) : NaN;
+  const hasPeriodRange = Number.isFinite(p1) && Number.isFinite(p2) && p1 >= 0 && p2 > p1;
+
   const params = new URLSearchParams({ symbol, interval });
-  if (Number.isFinite(period1) && Number.isFinite(period2)) {
-    params.set('period1', String(Math.floor(period1)));
-    params.set('period2', String(Math.floor(period2)));
+  if (hasPeriodRange) {
+    params.set('period1', String(p1));
+    params.set('period2', String(p2));
   } else {
     params.set('range', range);
   }
@@ -114,7 +118,7 @@ export async function fetchYahooChart(symbol, { range = '1mo', interval = '1d', 
   }
 
   const json = await response.json();
-  return parseYahooChartResponse(json, interval, Number.isFinite(period1) && Number.isFinite(period2) ? '' : range);
+  return parseYahooChartResponse(json, interval, hasPeriodRange ? '' : range);
 }
 
 /**
@@ -345,8 +349,19 @@ export function ensureLightweightCharts() {
     lwcPromise = new Promise((resolve, reject) => {
       const existing = document.querySelector(`script[src="${LIGHTWEIGHT_CHARTS_CDN_URL}"]`);
       if (existing) {
-        existing.addEventListener('load', () => resolve(window.LightweightCharts), { once: true });
-        existing.addEventListener('error', () => reject(new Error('Gagal memuat library chart')), { once: true });
+        existing.addEventListener('load', () => {
+          if (window.LightweightCharts && typeof window.LightweightCharts.createChart === 'function') {
+            resolve(window.LightweightCharts);
+          } else {
+            lwcPromise = null;
+            reject(new Error('LightweightCharts tidak tersedia setelah skrip dimuat'));
+          }
+        }, { once: true });
+        existing.addEventListener('error', () => {
+          lwcPromise = null;
+          existing.remove();
+          reject(new Error('Gagal memuat library chart'));
+        }, { once: true });
         return;
       }
 

@@ -1315,7 +1315,9 @@ function renderAll() {
 
 function csvCell(val) {
   const s = String(val ?? '');
-  return `"${s.replace(/"/g, '""')}"`;
+  const isPureNumber = typeof val === 'number' ? Number.isFinite(val) : /^[+-]?\d+(?:\.\d+)?$/.test(s);
+  const safe = !isPureNumber && /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+  return `"${safe.replace(/"/g, '""')}"`;
 }
 
 function exportFilteredCsv() {

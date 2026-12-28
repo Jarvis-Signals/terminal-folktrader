@@ -42,27 +42,55 @@ function jsonResponse(body, status = 200, cacheSeconds = 0) {
   });
 }
 
+const UPSTREAM_TIMEOUT_MS = 10000;
+
+async function fetchWithTimeout(url, options = {}, timeoutMs = UPSTREAM_TIMEOUT_MS) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function fetchFromYahoo(pathAndQuery) {
   const hosts = ['query1.finance.yahoo.com', 'query2.finance.yahoo.com'];
   let lastResponse = null;
+  let lastError = null;
 
   for (const host of hosts) {
     const targetUrl = `https://${host}${pathAndQuery}`;
-    const res = await fetch(targetUrl, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-        'Accept': 'application/json, text/plain, */*',
-        'Accept-Language': 'en-US,en;q=0.9'
-      },
-      cf: { cacheTtl: 30, cacheEverything: true }
-    });
+    let res;
+    try {
+      res = await fetchWithTimeout(targetUrl, {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+          'Accept': 'application/json, text/plain, */*',
+          'Accept-Language': 'en-US,en;q=0.9'
+        },
+        cf: { cacheTtl: 30, cacheEverything: true }
+      });
+    } catch (err) {
+      lastError = err;
+      continue;
+    }
 
-    if (res.ok || (res.status < 500 && res.status !== 429)) {
+    if (res.ok || (res.status < 500 && res.status !== 429 && res.status !== 403)) {
+      if (lastResponse?.body) {
+        try { await lastResponse.body.cancel(); } catch {}
+      }
       return res;
+    }
+    if (lastResponse?.body) {
+      try { await lastResponse.body.cancel(); } catch {}
     }
     lastResponse = res;
   }
 
+  if (!lastResponse && lastError) {
+    throw lastError;
+  }
   return lastResponse;
 }
 
@@ -73,7 +101,7 @@ async function handleStockbitLogo(codeRaw) {
   }
 
   const targetUrl = `${STOCKBIT_LOGO_BASE}${encodeURIComponent(code)}.png`;
-  const res = await fetch(targetUrl, {
+  const res = await fetchWithTimeout(targetUrl, {
     headers: {
       'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
       'Accept': 'image/png,image/webp,image/avif,image/*,*/*;q=0.8'
@@ -82,11 +110,17 @@ async function handleStockbitLogo(codeRaw) {
   });
 
   if (!res.ok) {
+    if (res.body) {
+      try { await res.body.cancel(); } catch {}
+    }
     return jsonResponse({ error: `Logo upstream HTTP ${res.status}` }, res.status === 404 ? 404 : 502);
   }
 
   const contentType = (res.headers.get('Content-Type') || '').toLowerCase();
   if (!contentType.startsWith('image/')) {
+    if (res.body) {
+      try { await res.body.cancel(); } catch {}
+    }
     return jsonResponse({ error: 'Upstream response is not an image' }, 502);
   }
 
@@ -149,10 +183,12 @@ export default {
 
     const period1 = reqUrl.searchParams.get('period1');
     const period2 = reqUrl.searchParams.get('period2');
+    const p1Num = period1 && /^\d+$/.test(period1) ? Number(period1) : NaN;
+    const p2Num = period2 && /^\d+$/.test(period2) ? Number(period2) : NaN;
 
-    if (period1 && period2 && /^\d+$/.test(period1) && /^\d+$/.test(period2)) {
-      params.set('period1', period1);
-      params.set('period2', period2);
+    if (Number.isSafeInteger(p1Num) && Number.isSafeInteger(p2Num) && p1Num >= 0 && p2Num > p1Num) {
+      params.set('period1', String(p1Num));
+      params.set('period2', String(p2Num));
     } else {
       const rangeRaw = (reqUrl.searchParams.get('range') || '1mo').trim();
       params.set('range', ALLOWED_RANGES.has(rangeRaw) ? rangeRaw : '1mo');
@@ -164,6 +200,18 @@ export default {
       const yahooRes = await fetchFromYahoo(pathAndQuery);
       if (!yahooRes) {
         return jsonResponse({ error: 'Upstream Yahoo Finance unavailable' }, 502);
+      }
+
+      const upstreamType = (yahooRes.headers.get('Content-Type') || '').toLowerCase();
+      if (!upstreamType.includes('json')) {
+        if (yahooRes.body) {
+          try { await yahooRes.body.cancel(); } catch {}
+        }
+        return jsonResponse(
+          { error: `Upstream Yahoo Finance returned non-JSON response (HTTP ${yahooRes.status})` },
+          yahooRes.status >= 400 ? yahooRes.status : 502,
+          0
+        );
       }
 
       const body = await yahooRes.text();

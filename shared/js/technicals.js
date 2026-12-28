@@ -228,25 +228,33 @@ export function calcMACDSeries(candles, fast = 12, slow = 26, signalPeriod = 9) 
 }
 
 export function calcFisherSeries(candles, period = 9) {
-  if (!Array.isArray(candles) || candles.length < period) return [];
+  if (!Array.isArray(candles) || !Number.isFinite(period) || period < 1) return [];
+  const valid = candles.filter(
+    (c) =>
+      c &&
+      Number.isFinite(Number(c.high)) &&
+      Number.isFinite(Number(c.low))
+  );
+  if (valid.length < period) return [];
   const out = [];
   let value = 0;
   let fisher = 0;
-  for (let i = period - 1; i < candles.length; i++) {
+  for (let i = period - 1; i < valid.length; i++) {
     let hi = -Infinity;
     let lo = Infinity;
     for (let j = i - period + 1; j <= i; j++) {
-      const mid = (candles[j].high + candles[j].low) / 2;
+      const mid = (Number(valid[j].high) + Number(valid[j].low)) / 2;
       if (mid > hi) hi = mid;
       if (mid < lo) lo = mid;
     }
-    const mid = (candles[i].high + candles[i].low) / 2;
+    const mid = (Number(valid[i].high) + Number(valid[i].low)) / 2;
     const raw = hi === lo ? 0 : 2 * ((mid - lo) / (hi - lo) - 0.5);
     value = Math.max(-0.999, Math.min(0.999, 0.33 * raw + 0.67 * value));
     const prevFisher = fisher;
-    fisher = 0.5 * Math.log((1 + value) / (1 - value)) + 0.5 * prevFisher;
+    const nextFisher = 0.5 * Math.log((1 + value) / (1 - value)) + 0.5 * prevFisher;
+    fisher = Number.isFinite(nextFisher) ? nextFisher : prevFisher;
     out.push({
-      time: candles[i].time,
+      time: valid[i].time,
       fisher: roundNum(fisher, 2),
       trigger: roundNum(prevFisher, 2)
     });
@@ -410,15 +418,24 @@ export function calcMomentum(closes, period = 10) {
 
 // Bar terakhir sudah final? IDX: sesi tutup 16:15 WIB (1W: Jumat). Non-IDX: tetap pakai bar sebelumnya
 export function isLastBarFinal(candles, quote = null, nowMs = Date.now()) {
+  if (!Array.isArray(candles) || candles.length < 2) return false;
   const last = candles[candles.length - 1];
+  if (!last || last.time === undefined || last.time === null) return false;
   const isIdx = quote?.currency === 'IDR' || String(quote?.symbol || '').toUpperCase().endsWith('.JK');
   if (!isIdx) return false;
   const toMs = (t) => (typeof t === 'number' ? t * 1000 : Date.parse(t));
+  const lastMs = toMs(last.time);
+  if (!Number.isFinite(lastMs)) return false;
   const recent = candles.slice(-6);
-  const gaps = recent.slice(1).map((c, i) => toMs(c.time) - toMs(recent[i].time)).sort((x, y) => x - y);
+  const gaps = recent
+    .slice(1)
+    .map((c, i) => toMs(c?.time) - toMs(recent[i]?.time))
+    .filter((g) => Number.isFinite(g) && g > 0)
+    .sort((x, y) => x - y);
+  if (!gaps.length) return false;
   const gap = gaps[Math.floor(gaps.length / 2)]; // median jarak antar bar
-  if (typeof last.time === 'number') return nowMs >= toMs(last.time) + Math.min(gap, 3600e3);
-  const day = new Date(toMs(last.time));
+  if (typeof last.time === 'number') return nowMs >= lastMs + Math.min(gap, 3600e3);
+  const day = new Date(lastMs);
   if (gap >= 5 * 864e5) day.setUTCDate(day.getUTCDate() + ((5 - day.getUTCDay() + 7) % 7)); // 1W: Jumat
   return nowMs >= day.getTime() + (9 * 60 + 15) * 60e3; // 16:15 WIB = 09:15 UTC
 }
@@ -643,7 +660,7 @@ export function analyzeCandlesTechnical(candles, quote = null) {
     });
   }
 
-  const fishSeries = calcFisherSeries(candles, 9);
+  const fishSeries = calcFisherSeries(valid, 9);
   if (fishSeries.length) {
     const fLast = fishSeries[fishSeries.length - 1];
     const sig = fLast.fisher > fLast.trigger ? 'buy' : fLast.fisher < fLast.trigger ? 'sell' : 'neutral';
