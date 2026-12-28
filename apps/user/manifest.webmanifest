@@ -1,0 +1,64 @@
+{
+  "id": "./",
+  "name": "Folk Trader Application",
+  "short_name": "Folk Trader Application",
+  "description": "Folk Trader Application — sinyal trading harian, data harga & chart Yahoo Finance, Mapping Idea, dan Kalkulator Saham.",
+  "lang": "id",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b0d10",
+  "theme_color": "#12151b",
+  "categories": [
+    "finance",
+    "business"
+  ],
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Kalkulator Saham",
+      "short_name": "Kalkulator",
+      "description": "Buka kalkulator P/L, Average Down, MM, TP, R/R, dan Dividen",
+      "url": "./kalkulator",
+      "icons": [
+        {
+          "src": "./icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Stock Screener IDX",
+      "short_name": "Screener",
+      "description": "Buka Stock Screener Teknikal IDX (Moving Averages, Oscillators, Pivot, Chart)",
+      "url": "./screener",
+      "icons": [
+        {
+          "src": "./icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ]
+}

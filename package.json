@@ -1,0 +1,12 @@
+{
+  "name": "daily-trading-ideas",
+  "version": "1.4.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "build:user": "node build.mjs user",
+    "build:admin": "node build.mjs admin",
+    "verify": "node build.mjs && node verify.mjs"
+  }
+}
