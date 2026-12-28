@@ -40,7 +40,10 @@ import {
   getSignalWaitingDaysInfo,
   collectUniqueMonthKeys,
   calculateWinrateStats,
-  buildDemoChartData
+  buildDemoChartData,
+  parsePriceInput,
+  priceToString,
+  isIdxStockSymbol
 } from './utils.js';
 import { renderCumulativePerfChart, invalidateIhsgCache, getPerfCalcMode } from './perf-chart.js';
 import {
@@ -6480,7 +6483,9 @@ function createCardMarkup(entry, idx) {
   const priceLadderHtml = buildPriceLadderHtml();
 
   let hitBanner = '';
-  if (evalInfo.status === 'Target Archived') {
+  if (evalInfo.splitPending) {
+    hitBanner = `<div class="hold-banner"><span>⚠ Split ${escapeHtml(evalInfo.splitPending.label)} terdeteksi • TP/SL otomatis ditahan, sesuaikan level</span></div>`;
+  } else if (evalInfo.status === 'Target Archived') {
     const tgtLabel = evalInfo.hitTargetLabel || evalInfo.finalTarget?.label || 'TP';
     const pricePart = Number.isFinite(evalInfo.hitPrice) ? ` • Hit ${formatPrice(evalInfo.hitPrice, '-', cur)}` : '';
     const refPart = Number.isFinite(evalInfo.targetLevel) ? ` (${tgtLabel} ${formatPrice(evalInfo.targetLevel, '-', cur)})` : '';
@@ -7340,7 +7345,8 @@ async function refreshData({ notifyArchived = true, notifySheetError = false, fo
             ...prevQuote,
             rawCandles: useNextCandles ? nextQuote.rawCandles : prevQuote.rawCandles || [],
             rawCandlesInterval: useNextCandles ? nextQuote.rawCandlesInterval : prevQuote.rawCandlesInterval,
-            rawCandlesIsIntraday: useNextCandles ? nextQuote.rawCandlesIsIntraday : prevQuote.rawCandlesIsIntraday
+            rawCandlesIsIntraday: useNextCandles ? nextQuote.rawCandlesIsIntraday : prevQuote.rawCandlesIsIntraday,
+            splits: useNextCandles ? nextQuote.splits : prevQuote.splits
           };
         } else {
           state.quotes[sym] = nextQuote;
@@ -8283,23 +8289,26 @@ function bindEvents() {
       const editId = document.getElementById('inputEditId')?.value.trim() || '';
       const rawTicker = document.getElementById('inputTicker').value.trim().toUpperCase();
       const market = document.getElementById('inputMarket').value;
-      const entry = parseFloat(document.getElementById('inputEntry').value);
+      // IDX: "2.300" = 2300; global: "2.345" = 2,345
+      const isIdxInput = isIdxStockSymbol({ Ticker: rawTicker, Market: market });
+      const toPrice = (raw) => parsePriceInput(raw, isIdxInput);
+      const entry = toPrice(document.getElementById('inputEntry').value);
       const buy2Raw = document.getElementById('inputBuy2')?.value.trim() || '';
-      const buy2 = buy2Raw ? parseFloat(buy2Raw) : NaN;
+      const buy2 = buy2Raw ? toPrice(buy2Raw) : NaN;
       const buy2Label = document.getElementById('inputBuy2Label')?.value.trim() || '';
       const buy3Raw = document.getElementById('inputBuy3')?.value.trim() || '';
-      const buy3 = buy3Raw ? parseFloat(buy3Raw) : NaN;
+      const buy3 = buy3Raw ? toPrice(buy3Raw) : NaN;
       const buy3Label = document.getElementById('inputBuy3Label')?.value.trim() || '';
-      const tp = parseFloat(document.getElementById('inputTP').value);
+      const tp = toPrice(document.getElementById('inputTP').value);
       const tp1Label = document.getElementById('inputTP1Label').value.trim();
       const tp2Raw = document.getElementById('inputTP2').value.trim();
-      const tp2 = tp2Raw ? parseFloat(tp2Raw) : NaN;
+      const tp2 = tp2Raw ? toPrice(tp2Raw) : NaN;
       const tp2Label = document.getElementById('inputTP2Label').value.trim();
       const tp3Raw = document.getElementById('inputTP3').value.trim();
-      const tp3 = tp3Raw ? parseFloat(tp3Raw) : NaN;
+      const tp3 = tp3Raw ? toPrice(tp3Raw) : NaN;
       const tp3Label = document.getElementById('inputTP3Label').value.trim();
       const slRaw = document.getElementById('inputSL').value.trim();
-      const sl = slRaw ? parseFloat(slRaw) : NaN;
+      const sl = slRaw ? toPrice(slRaw) : NaN;
       const status = normalizeSignalStatus(document.getElementById('inputStatus').value);
       const statusLocked = Boolean(document.getElementById('inputStatusLocked').checked);
       const autoBepRaw = Boolean(document.getElementById('inputAutoBEP')?.checked);
@@ -8378,18 +8387,18 @@ function bindEvents() {
         Ticker: rawTicker.replace(/\.JK$/i, ''),
         YahooSymbol: yahooSymbol,
         Market: market,
-        Entry: String(entry),
-        Buy2: Number.isFinite(buy2) ? String(buy2) : '',
+        Entry: priceToString(entry),
+        Buy2: Number.isFinite(buy2) ? priceToString(buy2) : '',
         Buy2Label: Number.isFinite(buy2) ? buy2Label : '',
-        Buy3: Number.isFinite(buy3) ? String(buy3) : '',
+        Buy3: Number.isFinite(buy3) ? priceToString(buy3) : '',
         Buy3Label: Number.isFinite(buy3) ? buy3Label : '',
-        TP: String(tp),
+        TP: priceToString(tp),
         TP1Label: tp1Label,
-        TP2: Number.isFinite(tp2) ? String(tp2) : '',
+        TP2: Number.isFinite(tp2) ? priceToString(tp2) : '',
         TP2Label: Number.isFinite(tp2) ? tp2Label : '',
-        TP3: Number.isFinite(tp3) ? String(tp3) : '',
+        TP3: Number.isFinite(tp3) ? priceToString(tp3) : '',
         TP3Label: Number.isFinite(tp3) ? tp3Label : '',
-        SL: Number.isFinite(sl) ? String(sl) : '',
+        SL: Number.isFinite(sl) ? priceToString(sl) : '',
         Period: period,
         Status: status,
         StatusLocked: statusLocked,

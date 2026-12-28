@@ -39,15 +39,15 @@ export function parsePrice(val) {
   if (!cleaned || cleaned === '-') return NaN;
 
   // Ribuan Indonesia + desimal koma: 2.300,50 atau 1.250.000,75
-  if (/^-?\d{1,3}(\.\d{3})+,\d+$/.test(cleaned)) {
+  if (/^-?[1-9]\d{0,2}(\.\d{3})+,\d+$/.test(cleaned)) {
     return parseFloat(cleaned.replace(/\./g, '').replace(',', '.'));
   }
   // Ribuan US + desimal titik: 2,300.50 atau 1,250,000.75
-  if (/^-?\d{1,3}(,\d{3})+\.\d+$/.test(cleaned)) {
+  if (/^-?[1-9]\d{0,2}(,\d{3})+\.\d+$/.test(cleaned)) {
     return parseFloat(cleaned.replace(/,/g, ''));
   }
   // Ribuan murni tanpa desimal: 2.300, 2,300, 1.000.000
-  if (/^-?\d{1,3}([.,]\d{3})+$/.test(cleaned)) {
+  if (/^-?[1-9]\d{0,2}([.,]\d{3})+$/.test(cleaned)) {
     return parseFloat(cleaned.replace(/[.,]/g, ''));
   }
   // Desimal koma tanpa pemisah ribuan: 12,5 atau 0,85 atau 2300,00
@@ -770,6 +770,8 @@ export function isArchivedRecordCompatible(archivedRecord, item) {
   const slNum = parsePrice(item?.SL);
   const startKey = normalizeStartDateKey(item?.StartDate);
   const hasOwn = (k) => Object.prototype.hasOwnProperty.call(archivedRecord, k);
+  // Arsip sebelum Reopen tidak berlaku lagi (termasuk cache di perangkat user)
+  if (Number(item?.reopenedAt) > 0 && !(Number(archivedRecord.hitAt) >= item.reopenedAt)) return false;
 
   if (hasOwn('entryLevel') && archivedRecord.entryLevel !== undefined) {
     const curEntry = Number.isFinite(entryNum) ? entryNum : null;
@@ -1046,7 +1048,13 @@ export function parseYahooChartResponse(json, interval = '1d', requestedRange = 
       ? (change / previousClose) * 100
       : NaN;
 
+  // Stock split (Worker mengirim events=div,splits)
+  const splits = Object.values(result.events?.splits || {})
+    .map((s) => ({ ts: Number(s.date), numerator: Number(s.numerator), denominator: Number(s.denominator) }))
+    .filter((s) => s.ts > 0 && s.numerator > 0 && s.denominator > 0);
+
   const quote = {
+    splits,
     symbol: meta.symbol || '',
     shortName: meta.shortName || meta.longName || '',
     currency: meta.currency || '',
@@ -1074,6 +1082,42 @@ export function parseYahooChartResponse(json, interval = '1d', requestedRange = 
   };
 
   return { meta, candles, volume, rawCandles, quote };
+}
+
+// Input form: saham IDX (rupiah bulat) titik/koma = ribuan; aset global titik = desimal
+export function parsePriceInput(raw, isIdx = true) {
+  const text = String(raw ?? '').trim();
+  return !isIdx && /^\d*\.\d+$/.test(text) ? parseFloat(text) : parsePrice(text);
+}
+
+// String yang aman diparse ulang: 2.345 (global) jangan terbaca 2345
+export const priceToString = (n) => (/^[1-9]\d{0,2}\.\d{3}$/.test(String(n)) ? `${n}0` : String(n));
+
+/**
+ * Stock split sesudah StartDate & level sinyal belum disesuaikan.
+ * Candle Yahoo sudah split-adjusted, jadi TP/SL lama akan salah kena.
+ */
+export function findPendingSplit(item, quote, archivedRecord, config = {}) {
+  const splits = quote?.splits;
+  if (!splits?.length || item?.StatusLocked === true) return null;
+  const status = normalizeSignalStatus(item?.Status);
+  if (status === 'Target Archived' || status === 'Hit Stoploss') return null;
+  if (archivedRecord && isArchivedRecordCompatible(archivedRecord, item)) return null;
+  const info = getSignalEvalStartInfo(item, quote, config);
+  const entry = parsePrice(item?.Entry);
+  if (!info.startSec || !(entry > 0)) return null;
+  const offset = Number.isFinite(quote.gmtoffset) ? quote.gmtoffset : 7 * 3600;
+  const startYmd = info.dateYmd || formatDateInOffset(info.startSec, offset);
+  const after = splits.filter((s) => formatDateInOffset(s.ts, offset) > startYmd);
+  const factor = after.reduce((f, s) => (f * s.denominator) / s.numerator, 1); // harga baru = lama x factor
+  if (factor === 1) return null;
+  // Entry x factor lebih dekat ke harga pasar daripada Entry = level masih skala lama
+  const looksOld = (price) => price > 0 && Math.abs(Math.log((entry * factor) / price)) < Math.abs(Math.log(entry / price));
+  const first = quote.rawCandles?.find((c) => c.ts >= info.startSec - 86400);
+  // Candle harian sudah split-adjusted: cukup harga saat sinyal dibuat. Intraday/tanpa candle: cek juga harga kini
+  const adjusted = Boolean(first) && !quote.rawCandlesIsIntraday;
+  if (!looksOld(first?.close) && (adjusted || !looksOld(quote.price))) return null;
+  return { label: after.map((s) => `${s.numerator}:${s.denominator}`).join(', '), factor };
 }
 
 /**
@@ -1129,6 +1173,10 @@ export function isPriceBreakingTP(price, tpNum, isLong = true, requireBreakOneTi
 }
 
 export function evaluateTargetStatus(item, quote, archivedRecord, config = {}, buyHitsRecord = null) {
+  // Split belum disesuaikan: tahan evaluasi harga sampai admin mengecek level
+  const split = findPendingSplit(item, quote, archivedRecord, config);
+  if (split) return { ...evaluateTargetStatus(item, null, archivedRecord, config, buyHitsRecord), splitPending: split };
+
   const autoArchiveTP = config.AUTO_ARCHIVE_ON_TP !== false;
   const archiveOnFirstTP = config.ARCHIVE_ON_FIRST_TP === true;
   const autoMoveTP = config.AUTO_MOVE_TO_ARCHIVED_TAB !== false;
@@ -1143,6 +1191,8 @@ export function evaluateTargetStatus(item, quote, archivedRecord, config = {}, b
   const requireBreakOneTickSL = config.SL_REQUIRE_BREAK_ONE_TICK !== false;
   const evalStartInfo = getSignalEvalStartInfo(item, quote, config);
   const startSec = evalStartInfo.startSec;
+  // Reopen: TP/SL dinilai dari data sesudah reopen (pengisian Buy tetap dari awal)
+  const reopenSec = Number(item?.reopenedAt) > 0 ? Math.ceil(item.reopenedAt / 1000) : 0;
   const isIdxSymbol = evalStartInfo.isIdx;
   const offsetSec = Number.isFinite(quote?.gmtoffset) ? quote.gmtoffset : (isIdxSymbol ? 7 * 3600 : 0);
 
@@ -1156,6 +1206,9 @@ export function evaluateTargetStatus(item, quote, archivedRecord, config = {}, b
     (marketTimeVerified
       ? liveTimestampSec >= startSec
       : Math.floor(Date.now() / 1000) >= startSec);
+
+  const isLiveExitAllowed =
+    isLiveAllowed && (!reopenSec || (marketTimeVerified ? liveTimestampSec : Math.floor(Date.now() / 1000)) >= reopenSec);
 
   const rawCandles = Array.isArray(quote?.rawCandles) ? quote.rawCandles : [];
   let rawCandlesIsDaily = false;
@@ -1188,13 +1241,14 @@ export function evaluateTargetStatus(item, quote, archivedRecord, config = {}, b
   let canUseLiveDayRange = false;
   if (isLiveAllowed) {
     if (!startSec) {
-      canUseLiveDayRange = checkDayHighNoStart;
+      canUseLiveDayRange = checkDayHighNoStart && !reopenSec;
     } else if (isIdxSymbol && marketTimeVerified && marketDate) {
       const [my, mm, md] = marketDate.split('-').map(Number);
       const sessionOpenSec = makeWibTimestampSec(my, mm, md, evalStartInfo.openHour, evalStartInfo.openMinute, 0);
       if (
         sessionOpenSec !== null &&
         startSec <= sessionOpenSec &&
+        reopenSec <= sessionOpenSec && // High/Low harian masih memuat harga sebelum reopen
         (!evalStartInfo.dateYmd || marketDate >= evalStartInfo.dateYmd)
       ) {
         canUseLiveDayRange = true;
@@ -1338,7 +1392,7 @@ export function evaluateTargetStatus(item, quote, archivedRecord, config = {}, b
 
   if (startSec && rawCandles.length > 0) {
     for (const c of rawCandles) {
-      if (!candleMatchesStart(c)) continue;
+      if (!candleMatchesStart(c) || c.ts < reopenSec) continue;
       for (const t of targets) {
         const hit = isPriceBreakingTP(
           isLong ? c.high : c.low,
@@ -1350,7 +1404,7 @@ export function evaluateTargetStatus(item, quote, archivedRecord, config = {}, b
         if (hit) markTargetHit(t, isLong ? c.high : c.low, c.ts * 1000);
       }
     }
-  } else if (Number.isFinite(currentPrice) && isLiveAllowed) {
+  } else if (Number.isFinite(currentPrice) && isLiveExitAllowed) {
     let ch = currentPrice;
     let cl = currentPrice;
     if (canUseLiveDayRange) {
@@ -2061,10 +2115,12 @@ export function evaluateTargetStatus(item, quote, archivedRecord, config = {}, b
       const effectiveSlThisCandle = useBepThisCandle ? avgBeforeCandle : slNum;
 
       const barTP =
+        c.ts >= reopenSec &&
         autoArchiveTP &&
         Number.isFinite(finalTpNum) &&
         isPriceBreakingTP(isLong ? c.high : c.low, finalTpNum, isLong, requireBreakOneTickTP, isIdxSymbol);
       const barSL =
+        c.ts >= reopenSec &&
         autoMarkSL &&
         Number.isFinite(effectiveSlThisCandle) &&
         isPriceBreakingSL(isLong ? c.low : c.high, effectiveSlThisCandle, isLong, requireBreakOneTickSL, isIdxSymbol);
@@ -2095,7 +2151,7 @@ export function evaluateTargetStatus(item, quote, archivedRecord, config = {}, b
 
       // Aktifkan tp1Reached SETELAH pengecekan SL pada candle yang sama
       // agar proteksi BEP berlaku mulai candle berikutnya (bebas look-ahead).
-      if (!tp1Reached && tp1Target) {
+      if (!tp1Reached && tp1Target && c.ts >= reopenSec) {
         const hitTp1 = isPriceBreakingTP(isLong ? c.high : c.low, tp1Target.price, isLong, requireBreakOneTickTP, isIdxSymbol);
         if (hitTp1) {
           tp1Reached = true;
@@ -2123,10 +2179,12 @@ export function evaluateTargetStatus(item, quote, archivedRecord, config = {}, b
     const effectiveSlLive = useBepLive ? liveAvg : slNum;
 
     const tpHit =
+      isLiveExitAllowed &&
       autoArchiveTP &&
       Number.isFinite(finalTpNum) &&
       isPriceBreakingTP(isLong ? candidateHigh : candidateLow, finalTpNum, isLong, requireBreakOneTickTP, isIdxSymbol);
     const slHit =
+      isLiveExitAllowed &&
       autoMarkSL &&
       Number.isFinite(effectiveSlLive) &&
       isPriceBreakingSL(isLong ? candidateLow : candidateHigh, effectiveSlLive, isLong, requireBreakOneTickSL, isIdxSymbol);

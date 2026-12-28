@@ -303,6 +303,7 @@ function normalizeSignalEvent(entry, lastTimelineDay) {
   const isClosed = isWin || isLoss;
   const isEntryHit = evalInfo.buy1Hit === true;
   if (!isClosed && !isEntryHit) return null;
+  if (!isClosed && evalInfo.splitPending) return null; // level belum disesuaikan split
 
   let refPrice = NaN;
   if (isWin) {

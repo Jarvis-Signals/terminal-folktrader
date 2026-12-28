@@ -266,6 +266,7 @@ function toSignalDoc(raw, existing = null) {
   if (createdMs !== null) {
     doc.createdAt = createdMs;
   }
+  if (Number(base.reopenedAt) > 0) doc.reopenedAt = Number(base.reopenedAt);
 
   return doc;
 }
@@ -369,6 +370,7 @@ function mapDocToAppSignal(docId, rawData) {
   if (createdMs !== null) {
     row.createdAt = createdMs;
   }
+  if (Number(d.reopenedAt) > 0) row.reopenedAt = Number(d.reopenedAt);
 
   return row;
 }
@@ -739,6 +741,7 @@ export async function postFirestoreAction(payload) {
         HitPrice: '',
         EffectiveAvg: '',
         HitAt: null,
+        reopenedAt: Number(payload.reopenedAt) || Date.now(),
         updatedAt: Date.now()
       };
       const changes = diffSignalFields(existing, { ...(existing || {}), ...nextPatch });
@@ -986,7 +989,9 @@ export async function fetchRecapDocsFromFirestore() {
 
 function escapeCsvCell(value) {
   if (value === null || value === undefined) return '';
-  const str = String(value);
+  let str = String(value);
+  // Awalan = + - @ dibaca Excel/Sheets sebagai rumus; angka murni dibiarkan
+  if (/^[=+\-@\t\r]/.test(str) && !/^[+-]?[\d.,]+%?$/.test(str)) str = `'${str}`;
   if (/[",\r\n]/.test(str)) {
     return `"${str.replace(/"/g, '""')}"`;
   }
@@ -1056,7 +1061,8 @@ export function parseSignalsCsvForImport(csvText) {
     return { ok: false, error: 'File CSV kosong.', signals: [], invalidRows: [], warnings: [], totalDataRows: 0 };
   }
 
-  const parsedRows = parseCSV(rawText);
+  // Lepas tanda ' pelindung rumus yang ditambahkan saat export
+  const parsedRows = parseCSV(rawText).map((r) => r.map((cell) => String(cell).replace(/^'(?=[=+\-@\t\r])/, '')));
   if (parsedRows.length === 0 || !hasSignalHeader(parsedRows[0])) {
     return {
       ok: false,

@@ -482,7 +482,24 @@
   // 4. DOM CONTROLLER & STATE
   // =========================================================================
   const $ = (id) => document.getElementById(id);
-  const val = (id) => $(id)?.value ?? '';
+  // Field uang & lot: "10.000.000" = 10000000, "0,5" tetap desimal
+  const AMOUNT_IDS = new Set(['buy-price', 'sell-price', 'lots', 'avg-market-price', 'mm-equity', 'mm-entry', 'mm-sl',
+    'tp-buy', 'tp-lots', 'rr-entry', 'rr-lots', 'rr-tp', 'rr-sl', 'div-price', 'div-lots', 'div-dps']);
+  const normalizeAmount = (raw) => {
+    const t = String(raw).replace(/\s+/g, '');
+    if (/^[1-9]\d{0,2}(\.\d{3})+(,\d+)?$/.test(t)) return t.replace(/\./g, '').replace(',', '.');
+    if (/^[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(t)) return t.replace(/,/g, '');
+    return t;
+  };
+  const val = (id) => {
+    const raw = $(id)?.value ?? '';
+    return AMOUNT_IDS.has(id) ? normalizeAmount(raw) : raw;
+  };
+  // Nilai dari sinyal (mis. 2.345 aset global) jangan terbaca ribuan
+  const protectDecimals = () => AMOUNT_IDS.forEach((id) => {
+    const el = $(id);
+    if (el && /^[1-9]\d{0,2}\.\d{3}$/.test(el.value)) el.value += '0';
+  });
   const setText = (id, text) => {
     const el = $(id);
     if (el) el.textContent = text;
@@ -763,8 +780,8 @@
       <div class="avg-row ${row.label ? 'avg-row--labeled' : ''}" data-avg-idx="${idx}">
         ${row.label ? `<span class="avg-row-tag">${Utils.escapeHtml(row.label)}</span>` : ''}
         <span class="avg-row-num">${idx + 1}</span>
-        <input type="number" class="calc-input" data-field="price" value="${Utils.escapeHtml(row.price)}" placeholder="${idx === 0 ? '1200' : '1000'}" min="0" step="any" inputmode="decimal" aria-label="Harga beli tahap ${idx + 1}" />
-        <input type="number" class="calc-input" data-field="lots" value="${Utils.escapeHtml(row.lots)}" placeholder="10" min="0" step="any" inputmode="decimal" aria-label="Jumlah lot tahap ${idx + 1}" />
+        <input type="text" class="calc-input" data-field="price" value="${Utils.escapeHtml(row.price)}" placeholder="${idx === 0 ? '1200' : '1000'}" min="0" step="any" inputmode="decimal" aria-label="Harga beli tahap ${idx + 1}" />
+        <input type="text" class="calc-input" data-field="lots" value="${Utils.escapeHtml(row.lots)}" placeholder="10" min="0" step="any" inputmode="decimal" aria-label="Jumlah lot tahap ${idx + 1}" />
         <button type="button" class="avg-row-del" data-action="remove-avg" ${avgEntries.length <= 2 ? 'disabled' : ''} title="Hapus baris" aria-label="Hapus tahap ${idx + 1}">✕</button>
       </div>`
       )
@@ -1146,6 +1163,7 @@
           if (entry > 0 && val > entry && $('tp-pct')) {
             $('tp-pct').value = (((val - entry) / entry) * 100).toFixed(2);
           }
+          protectDecimals();
           $('sell-price')?.dispatchEvent(new Event('input', { bubbles: true }));
           $('rr-tp')?.dispatchEvent(new Event('input', { bubbles: true }));
           $('tp-pct')?.dispatchEvent(new Event('input', { bubbles: true }));
@@ -1153,6 +1171,7 @@
       });
       banner.hidden = false;
     }
+    protectDecimals();
   }
 
   function applySavedPrefs() {
@@ -1218,7 +1237,7 @@
       const idx = Number(rowEl.dataset.avgIdx);
       const field = e.target.dataset.field;
       if (Number.isInteger(idx) && avgEntries[idx] && (field === 'price' || field === 'lots')) {
-        avgEntries[idx][field] = e.target.value;
+        avgEntries[idx][field] = normalizeAmount(e.target.value);
         updateAverageDown();
       }
     });

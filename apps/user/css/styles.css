@@ -2812,7 +2812,8 @@ button.winrate-stat {
   color-scheme: light;
 }
 
-.extra-tp-row input[type="number"] {
+.extra-tp-row input[type="number"],
+.extra-tp-row input[inputmode="decimal"] {
   font-variant-numeric: tabular-nums;
 }
 
@@ -4652,7 +4653,8 @@ button.winrate-stat {
   color-scheme: light;
 }
 
-.form-field input[type="number"] {
+.form-field input[type="number"],
+.form-field input[inputmode="decimal"] {
   font-variant-numeric: tabular-nums;
 }
 

@@ -161,16 +161,16 @@
               <div class="calc-row-2">
                 <label class="calc-field" for="buy-price">
                   <span class="calc-label">Harga Beli</span>
-                  <input id="buy-price" type="number" min="0" step="any" inputmode="decimal" class="calc-input" placeholder="Contoh: 1000" />
+                  <input id="buy-price" type="text" inputmode="decimal" class="calc-input" placeholder="Contoh: 1000" />
                 </label>
                 <label class="calc-field" for="sell-price">
                   <span class="calc-label">Harga Jual</span>
-                  <input id="sell-price" type="number" min="0" step="any" inputmode="decimal" class="calc-input" placeholder="Contoh: 1100" />
+                  <input id="sell-price" type="text" inputmode="decimal" class="calc-input" placeholder="Contoh: 1100" />
                 </label>
               </div>
               <label class="calc-field" for="lots">
                 <span class="calc-label">Jumlah Lot (1 Lot = 100 Lembar) <span id="pl-shares-info" class="calc-label-hint">100 lembar</span></span>
-                <input id="lots" type="number" min="0" step="1" inputmode="numeric" class="calc-input" value="1" placeholder="Contoh: 10" />
+                <input id="lots" type="text" inputmode="numeric" class="calc-input" value="1" placeholder="Contoh: 10" />
               </label>
               <div class="calc-row-2">
                 <label class="calc-field" for="fee-buy">
@@ -263,7 +263,7 @@
               </label>
               <label class="calc-field" for="avg-market-price">
                 <span class="calc-label">Simulasi Harga Pasar Saat Ini <span class="calc-label-hint">Opsional</span></span>
-                <input id="avg-market-price" type="number" min="0" step="any" inputmode="decimal" class="calc-input" placeholder="Contoh: 1050" />
+                <input id="avg-market-price" type="text" inputmode="decimal" class="calc-input" placeholder="Contoh: 1050" />
               </label>
             </div>
           </div>
@@ -331,7 +331,7 @@
             <div class="calc-fields">
               <label class="calc-field" for="mm-equity">
                 <span class="calc-label">Total Modal Trading (Rp)</span>
-                <input id="mm-equity" type="number" min="0" step="any" inputmode="decimal" class="calc-input" placeholder="Contoh: 10000000" />
+                <input id="mm-equity" type="text" inputmode="numeric" class="calc-input" placeholder="Contoh: 10000000" />
               </label>
               <div class="calc-field">
                 <label class="calc-label" for="mm-risk">Risiko Maksimal per Trade (%)</label>
@@ -346,11 +346,11 @@
               <div class="calc-row-2">
                 <label class="calc-field" for="mm-entry">
                   <span class="calc-label">Harga Entry</span>
-                  <input id="mm-entry" type="number" min="0" step="any" inputmode="decimal" class="calc-input" placeholder="Contoh: 1000" />
+                  <input id="mm-entry" type="text" inputmode="decimal" class="calc-input" placeholder="Contoh: 1000" />
                 </label>
                 <label class="calc-field" for="mm-sl">
                   <span class="calc-label">Harga Stop Loss</span>
-                  <input id="mm-sl" type="number" min="0" step="any" inputmode="decimal" class="calc-input" placeholder="Contoh: 950" />
+                  <input id="mm-sl" type="text" inputmode="decimal" class="calc-input" placeholder="Contoh: 950" />
                 </label>
               </div>
             </div>
@@ -414,11 +414,11 @@
               <div class="calc-row-2">
                 <label class="calc-field" for="tp-buy">
                   <span class="calc-label">Harga Beli</span>
-                  <input id="tp-buy" type="number" min="0" step="any" inputmode="decimal" class="calc-input" placeholder="Contoh: 1000" />
+                  <input id="tp-buy" type="text" inputmode="decimal" class="calc-input" placeholder="Contoh: 1000" />
                 </label>
                 <label class="calc-field" for="tp-lots">
                   <span class="calc-label">Jumlah Lot <span class="calc-label-hint">Opsional</span></span>
-                  <input id="tp-lots" type="number" min="0" step="1" inputmode="numeric" class="calc-input" placeholder="10" />
+                  <input id="tp-lots" type="text" inputmode="numeric" class="calc-input" placeholder="10" />
                 </label>
               </div>
               <div class="calc-field">
@@ -511,21 +511,21 @@
               <div class="calc-row-2">
                 <label class="calc-field" for="rr-entry">
                   <span class="calc-label">Harga Entry</span>
-                  <input id="rr-entry" type="number" min="0" step="any" inputmode="decimal" class="calc-input" placeholder="Contoh: 1000" />
+                  <input id="rr-entry" type="text" inputmode="decimal" class="calc-input" placeholder="Contoh: 1000" />
                 </label>
                 <label class="calc-field" for="rr-lots">
                   <span class="calc-label">Jumlah Lot <span class="calc-label-hint">Opsional</span></span>
-                  <input id="rr-lots" type="number" min="0" step="1" inputmode="numeric" class="calc-input" placeholder="10" />
+                  <input id="rr-lots" type="text" inputmode="numeric" class="calc-input" placeholder="10" />
                 </label>
               </div>
               <div class="calc-row-2">
                 <label class="calc-field" for="rr-tp">
                   <span class="calc-label">Take Profit (TP)</span>
-                  <input id="rr-tp" type="number" min="0" step="any" inputmode="decimal" class="calc-input" placeholder="Contoh: 1150" />
+                  <input id="rr-tp" type="text" inputmode="decimal" class="calc-input" placeholder="Contoh: 1150" />
                 </label>
                 <label class="calc-field" for="rr-sl">
                   <span class="calc-label">Stop Loss (SL)</span>
-                  <input id="rr-sl" type="number" min="0" step="any" inputmode="decimal" class="calc-input" placeholder="Contoh: 950" />
+                  <input id="rr-sl" type="text" inputmode="decimal" class="calc-input" placeholder="Contoh: 950" />
                 </label>
               </div>
             </div>
@@ -596,16 +596,16 @@
               <div class="calc-row-2">
                 <label class="calc-field" for="div-price">
                   <span class="calc-label">Harga Beli / Lembar</span>
-                  <input id="div-price" type="number" min="0" step="any" inputmode="decimal" class="calc-input" placeholder="Contoh: 1000" />
+                  <input id="div-price" type="text" inputmode="decimal" class="calc-input" placeholder="Contoh: 1000" />
                 </label>
                 <label class="calc-field" for="div-lots">
                   <span class="calc-label">Jumlah Lot</span>
-                  <input id="div-lots" type="number" min="0" step="1" inputmode="numeric" class="calc-input" placeholder="Contoh: 10" />
+                  <input id="div-lots" type="text" inputmode="numeric" class="calc-input" placeholder="Contoh: 10" />
                 </label>
               </div>
               <label class="calc-field" for="div-dps">
                 <span class="calc-label">Dividen per Lembar / DPS (Rp)</span>
-                <input id="div-dps" type="number" min="0" step="any" inputmode="decimal" class="calc-input" placeholder="Contoh: 50" />
+                <input id="div-dps" type="text" inputmode="decimal" class="calc-input" placeholder="Contoh: 50" />
               </label>
               <div class="calc-field">
                 <label class="calc-label" for="div-tax">Pajak Dividen (%)</label>

@@ -135,6 +135,8 @@ export function calcRSI(closes, period = 14) {
   return 100 - 100 / (1 + rs);
 }
 
+const rsiFrom = (gain, loss) => (loss === 0 ? (gain === 0 ? 50 : 100) : 100 - 100 / (1 + gain / loss));
+
 export function calcRSISeries(candles, period = 14) {
   if (!Array.isArray(candles) || candles.length <= period) return [];
   let gainSum = 0;
@@ -147,7 +149,7 @@ export function calcRSISeries(candles, period = 14) {
   let avgGain = gainSum / period;
   let avgLoss = lossSum / period;
   const out = [];
-  const firstRsi = avgLoss === 0 ? 100 : 100 - 100 / (1 + avgGain / avgLoss);
+  const firstRsi = rsiFrom(avgGain, avgLoss);
   out.push({ time: candles[period].time, value: roundNum(firstRsi, 2) });
 
   for (let i = period + 1; i < candles.length; i++) {
@@ -156,7 +158,7 @@ export function calcRSISeries(candles, period = 14) {
     const loss = diff < 0 ? -diff : 0;
     avgGain = (avgGain * (period - 1) + gain) / period;
     avgLoss = (avgLoss * (period - 1) + loss) / period;
-    const rsi = avgLoss === 0 ? 100 : 100 - 100 / (1 + avgGain / avgLoss);
+    const rsi = rsiFrom(avgGain, avgLoss);
     out.push({ time: candles[i].time, value: roundNum(rsi, 2) });
   }
   return out;
@@ -406,10 +408,25 @@ export function calcMomentum(closes, period = 10) {
   };
 }
 
-export function calcPivotPoints(candles) {
+// Bar terakhir sudah final? IDX: sesi tutup 16:15 WIB (1W: Jumat). Non-IDX: tetap pakai bar sebelumnya
+export function isLastBarFinal(candles, quote = null, nowMs = Date.now()) {
+  const last = candles[candles.length - 1];
+  const isIdx = quote?.currency === 'IDR' || String(quote?.symbol || '').toUpperCase().endsWith('.JK');
+  if (!isIdx) return false;
+  const toMs = (t) => (typeof t === 'number' ? t * 1000 : Date.parse(t));
+  const recent = candles.slice(-6);
+  const gaps = recent.slice(1).map((c, i) => toMs(c.time) - toMs(recent[i].time)).sort((x, y) => x - y);
+  const gap = gaps[Math.floor(gaps.length / 2)]; // median jarak antar bar
+  if (typeof last.time === 'number') return nowMs >= toMs(last.time) + Math.min(gap, 3600e3);
+  const day = new Date(toMs(last.time));
+  if (gap >= 5 * 864e5) day.setUTCDate(day.getUTCDate() + ((5 - day.getUTCDay() + 7) % 7)); // 1W: Jumat
+  return nowMs >= day.getTime() + (9 * 60 + 15) * 60e3; // 16:15 WIB = 09:15 UTC
+}
+
+export function calcPivotPoints(candles, quote = null, nowMs = Date.now()) {
   if (!Array.isArray(candles) || candles.length < 2) return null;
-  // Gunakan bar sebelumnya yang sudah selesai agar level Pivot stabil selama sesi berjalan
-  const ref = candles[candles.length - 2];
+  // Basis: bar terakhir yang sudah selesai (stabil selama sesi, tidak telat setelah tutup)
+  const ref = candles[candles.length - (isLastBarFinal(candles, quote, nowMs) ? 1 : 2)];
   const h = Number(ref.high);
   const l = Number(ref.low);
   const c = Number(ref.close);
@@ -697,7 +714,7 @@ export function analyzeCandlesTechnical(candles, quote = null) {
     }
   }
 
-  const pivots = calcPivotPoints(valid);
+  const pivots = calcPivotPoints(valid, quote);
 
   return {
     price: roundNum(price, 2),

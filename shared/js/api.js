@@ -141,7 +141,8 @@ export async function fetchYahooQuote(symbol, startTimestampSec = null) {
             ...daily.quote,
             rawCandles: usePrimaryCandles ? data.quote.rawCandles : daily.quote.rawCandles,
             rawCandlesInterval: usePrimaryCandles ? data.quote.rawCandlesInterval : daily.quote.rawCandlesInterval,
-            rawCandlesIsIntraday: usePrimaryCandles ? data.quote.rawCandlesIsIntraday : daily.quote.rawCandlesIsIntraday
+            rawCandlesIsIntraday: usePrimaryCandles ? data.quote.rawCandlesIsIntraday : daily.quote.rawCandlesIsIntraday,
+            splits: usePrimaryCandles ? data.quote.splits : daily.quote.splits
           };
         }
       } catch {
