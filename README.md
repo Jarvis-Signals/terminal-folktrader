@@ -1,4 +1,4 @@
-# Daily Trading Ideas — Folk Trader (monorepo)
+# Daily Trading Ideas — Folk Trader
 
 ## Struktur
     shared/       file yang identik untuk User & Admin (edit sekali, berlaku di keduanya)
