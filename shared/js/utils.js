@@ -2397,198 +2397,10 @@ export function formatMonthKeyShortLabel(monthKey) {
   return `${MONTH_SHORT_ID[idx] || m[2]} '${yy}`;
 }
 
-
-const IDX_HOLIDAY_API_BASE = 'https://tanggalmerah.upset.dev';
-const IDX_HOLIDAY_CACHE_PREFIX = 'dti_idx_holidays_v1_';
-const IDX_HOLIDAY_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-const _idxHolidayCache = new Map(); // year(number) -> { dates: Record<string, string>, fetchedAt: number }
-const _idxHolidayInflight = new Map(); // year(number) -> Promise<Record<string, string>>
-
-function getWibDateKey(ts) {
-  const wib = new Date(ts + 7 * 3600 * 1000);
-  const y = wib.getUTCFullYear();
-  const m = String(wib.getUTCMonth() + 1).padStart(2, '0');
-  const d = String(wib.getUTCDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
-
-function normalizeHolidayDateKey(raw, fallbackYear) {
-  const s = String(raw || '').trim();
-  if (!s) return '';
-  const mIso = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-  if (mIso) {
-    return `${mIso[1]}-${String(mIso[2]).padStart(2, '0')}-${String(mIso[3]).padStart(2, '0')}`;
-  }
-  const mSlash = s.match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})/);
-  if (mSlash) {
-    return `${mSlash[1]}-${String(mSlash[2]).padStart(2, '0')}-${String(mSlash[3]).padStart(2, '0')}`;
-  }
-  const mCompact = s.match(/^(\d{4})(\d{2})(\d{2})$/);
-  if (mCompact) {
-    return `${mCompact[1]}-${mCompact[2]}-${mCompact[3]}`;
-  }
-  const mShort = s.match(/^(\d{1,2})[-/](\d{1,2})$/);
-  if (mShort && fallbackYear) {
-    return `${fallbackYear}-${String(mShort[1]).padStart(2, '0')}-${String(mShort[2]).padStart(2, '0')}`;
-  }
-  return '';
-}
-
-function parseTanggalMerahResponse(payload, targetYear) {
-  const map = {};
-  const source = Array.isArray(payload)
-    ? payload
-    : (payload && typeof payload === 'object'
-        ? (Array.isArray(payload.data)
-            ? payload.data
-            : Array.isArray(payload.holidays)
-              ? payload.holidays
-              : Array.isArray(payload.result)
-                ? payload.result
-                : payload)
-        : null);
-
-  if (!source) return map;
-
-  if (Array.isArray(source)) {
-    for (const item of source) {
-      if (!item || typeof item !== 'object') continue;
-      const dateRaw = item.tanggal ?? item.holiday_date ?? item.date ?? item.tgl ?? item.start;
-      const key = normalizeHolidayDateKey(dateRaw, targetYear);
-      if (!key || (targetYear && !key.startsWith(`${targetYear}-`))) continue;
-      const label = String(
-        item.keterangan ?? item.holiday_name ?? item.summary ?? item.name ?? item.title ?? item.description ?? 'Hari Libur Nasional'
-      ).trim();
-      const isCuti = Boolean(item.is_cuti ?? item.cuti);
-      map[key] = isCuti && !/cuti/i.test(label) ? `${label} (Cuti Bersama)` : (label || 'Hari Libur Nasional');
-    }
-    return map;
-  }
-
-  for (const [k, v] of Object.entries(source)) {
-    const key = normalizeHolidayDateKey(k, targetYear);
-    if (!key || (targetYear && !key.startsWith(`${targetYear}-`))) continue;
-    if (typeof v === 'string') {
-      map[key] = v.trim() || 'Hari Libur Nasional';
-    } else if (v && typeof v === 'object') {
-      const label = String(
-        v.summary ?? v.keterangan ?? v.holiday_name ?? v.name ?? v.title ?? v.description ?? 'Hari Libur Nasional'
-      ).trim();
-      map[key] = label || 'Hari Libur Nasional';
-    }
-  }
-  return map;
-}
-
-function readIdxHolidayCache(year) {
-  const y = Number(year);
-  if (_idxHolidayCache.has(y)) return _idxHolidayCache.get(y);
-  if (typeof localStorage === 'undefined') return null;
-  try {
-    const raw = localStorage.getItem(`${IDX_HOLIDAY_CACHE_PREFIX}${y}`);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed.dates === 'object' && parsed.dates !== null) {
-      const entry = { dates: parsed.dates, fetchedAt: Number(parsed.fetchedAt) || 0 };
-      _idxHolidayCache.set(y, entry);
-      return entry;
-    }
-  } catch {
-    // Abaikan jika localStorage tidak tersedia / corrupt
-  }
-  return null;
-}
-
-function writeIdxHolidayCache(year, dates) {
-  const y = Number(year);
-  const entry = { dates, fetchedAt: Date.now() };
-  _idxHolidayCache.set(y, entry);
-  if (typeof localStorage !== 'undefined') {
-    try {
-      localStorage.setItem(`${IDX_HOLIDAY_CACHE_PREFIX}${y}`, JSON.stringify(entry));
-    } catch {
-      // Abaikan jika kuota penyimpanan penuh
-    }
-  }
-  return entry;
-}
-
-export function getIdxHolidayInfo(nowMs = Date.now()) {
-  const ts = Number.isFinite(Number(nowMs)) ? Number(nowMs) : Date.now();
-  const key = getWibDateKey(ts);
-  const year = Number(key.slice(0, 4));
-  const cached = readIdxHolidayCache(year);
-  if (!cached) return { isHoliday: false, name: '', dateKey: key, sourceLoaded: false };
-  const name = cached.dates[key] || '';
-  return {
-    isHoliday: Boolean(name),
-    name,
-    dateKey: key,
-    sourceLoaded: true
-  };
-}
-
-export async function syncIdxHolidays(year = new Date(Date.now() + 7 * 3600 * 1000).getUTCFullYear(), options = {}) {
-  const y = Number(year);
-  if (!Number.isFinite(y) || y < 2000 || y > 2100) return {};
-  const force = Boolean(options?.force);
-  const cached = readIdxHolidayCache(y);
-  if (!force && cached && Date.now() - cached.fetchedAt < IDX_HOLIDAY_CACHE_TTL_MS && Object.keys(cached.dates).length > 0) {
-    return cached.dates;
-  }
-  if (_idxHolidayInflight.has(y)) return _idxHolidayInflight.get(y);
-
-  const task = (async () => {
-    const candidates = [
-      `${IDX_HOLIDAY_API_BASE}/api/${y}`,
-      `${IDX_HOLIDAY_API_BASE}/${y}`,
-      `${IDX_HOLIDAY_API_BASE}/api?year=${y}`,
-      `${IDX_HOLIDAY_API_BASE}`
-    ];
-    for (const url of candidates) {
-      let timer;
-      try {
-        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-        if (controller) timer = setTimeout(() => controller.abort(), 8000);
-        const res = await fetch(url, {
-          headers: { Accept: 'application/json' },
-          signal: controller?.signal
-        });
-        if (!res.ok) continue;
-        const ct = (res.headers.get('Content-Type') || '').toLowerCase();
-        if (!ct.includes('json')) continue;
-        const json = await res.json();
-        const parsed = parseTanggalMerahResponse(json, y);
-        if (Object.keys(parsed).length > 0) {
-          writeIdxHolidayCache(y, parsed);
-          return parsed;
-        }
-      } catch {
-        // Coba kandidat endpoint berikutnya secara diam-diam
-      } finally {
-        if (timer) clearTimeout(timer);
-      }
-    }
-    return cached?.dates || {};
-  })().finally(() => {
-    _idxHolidayInflight.delete(y);
-  });
-
-  _idxHolidayInflight.set(y, task);
-  return task;
-}
-
-if (typeof window !== 'undefined' && typeof fetch === 'function') {
-  const _currWibYear = new Date(Date.now() + 7 * 3600 * 1000).getUTCFullYear();
-  setTimeout(() => {
-    syncIdxHolidays(_currWibYear).catch(() => {});
-  }, 500);
-}
-
 /**
  * Status jam perdagangan reguler Bursa Efek Indonesia (BEI / IDX) dalam WIB (UTC+7).
  * Tidak bergantung pada zona waktu perangkat pengguna.
- * Mendukung deteksi otomatis hari libur nasional via https://tanggalmerah.upset.dev (cache 7 hari).
+ * Catatan: hari libur nasional/bursa tidak terdeteksi otomatis.
  */
 export function getIdxMarketStatus(nowMs = Date.now()) {
   const ts = Number.isFinite(Number(nowMs)) ? Number(nowMs) : Date.now();
@@ -2601,37 +2413,16 @@ export function getIdxMarketStatus(nowMs = Date.now()) {
   const hh = String(hour).padStart(2, '0');
   const mm = String(minute).padStart(2, '0');
   const timeWib = `${hh}:${mm} WIB`;
-  const holiday = getIdxHolidayInfo(ts);
-  const disclaimer = holiday.sourceLoaded
-    ? 'Jadwal reguler BEI (WIB) • Kalender libur nasional otomatis (tanggalmerah.upset.dev).'
-    : 'Jadwal reguler BEI (WIB) — hari libur nasional/bursa tidak terdeteksi otomatis.';
+  const disclaimer = 'Jadwal reguler BEI (WIB) — hari libur nasional/bursa tidak terdeteksi otomatis.';
 
   if (day === 0 || day === 6) {
     return {
       code: 'weekend',
       shortLabel: 'IDX Tutup',
       label: 'IDX Tutup • Akhir Pekan',
-      detail: 'Buka kembali hari bursa berikutnya pukul 08:45 WIB (Pre-Opening) / 09:00 WIB (Sesi I).',
+      detail: 'Buka kembali Senin pukul 08:45 WIB (Pre-Opening) / 09:00 WIB (Sesi I).',
       tone: 'closed',
       isOpen: false,
-      isHoliday: false,
-      holidayName: '',
-      dayName,
-      timeWib,
-      disclaimer
-    };
-  }
-
-  if (holiday.isHoliday) {
-    return {
-      code: 'holiday',
-      shortLabel: 'IDX Libur',
-      label: `IDX Libur • ${holiday.name}`,
-      detail: `Bursa libur (${holiday.name}). Buka kembali pada hari bursa berikutnya pukul 08:45 WIB (Pre-Opening).`,
-      tone: 'closed',
-      isOpen: false,
-      isHoliday: true,
-      holidayName: holiday.name,
       dayName,
       timeWib,
       disclaimer
@@ -2792,9 +2583,8 @@ export function getIdxSessionScheduleInfo(nowMs = Date.now()) {
     { code: 'post-close', name: 'Post-Trading', time: '16:00 – 16:15' }
   ];
 
-  const isHoliday = status.code === 'holiday';
   let nextEvent = null;
-  if (!isWeekend && !isHoliday && secsNow < 16 * 3600 + 15 * 60) {
+  if (!isWeekend && secsNow < 16 * 3600 + 15 * 60) {
     const milestones = [
       { sec: (8 * 60 + 45) * 60, label: 'Pre-Opening', atLabel: '08:45 WIB' },
       { sec: 9 * 3600, label: 'Sesi I buka', atLabel: '09:00 WIB' },
@@ -2816,15 +2606,17 @@ export function getIdxSessionScheduleInfo(nowMs = Date.now()) {
     }
   } else {
     let daysAhead = 1;
-    while (daysAhead <= 14) {
-      const probeTs = ts + daysAhead * 86400 * 1000;
-      const probeDay = new Date(probeTs + 7 * 3600 * 1000).getUTCDay();
-      const probeHoliday = getIdxHolidayInfo(probeTs);
-      if (probeDay !== 0 && probeDay !== 6 && !probeHoliday.isHoliday) break;
-      daysAhead += 1;
+    let targetLabel = 'Pre-Opening besok';
+    if (day === 5) {
+      daysAhead = 3;
+      targetLabel = 'Pre-Opening Senin';
+    } else if (day === 6) {
+      daysAhead = 2;
+      targetLabel = 'Pre-Opening Senin';
+    } else if (day === 0) {
+      daysAhead = 1;
+      targetLabel = 'Pre-Opening Senin';
     }
-    const targetDay = new Date(ts + daysAhead * 86400 * 1000 + 7 * 3600 * 1000).getUTCDay();
-    const targetLabel = daysAhead === 1 ? 'Pre-Opening besok' : `Pre-Opening ${DAY_NAMES_ID[targetDay] || ''}`.trim();
     const targetSec = daysAhead * 86400 + (8 * 60 + 45) * 60;
     const remainingSec = Math.max(0, targetSec - secsNow);
     nextEvent = {
@@ -2841,7 +2633,6 @@ export function getIdxSessionScheduleInfo(nowMs = Date.now()) {
     dateLabelId,
     isFriday,
     isWeekend,
-    isHoliday,
     scheduleDayTag,
     scheduleRows,
     nextEvent
