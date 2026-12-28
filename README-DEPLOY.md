@@ -1,4 +1,4 @@
-# Daily Trading Ideas — Folk Trader v1.4.0 (Paket Deploy Gabungan)
+# Daily Trading Ideas — Folk Trader v1.4.0
 
 ## Ringkasan Pembaruan v1.4.0 (Stock Screener Teknikal IDX)
 1. **Halaman Baru `./screener` (`user/` & `admin/`)**
