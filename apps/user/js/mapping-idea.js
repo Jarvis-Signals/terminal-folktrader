@@ -14,6 +14,12 @@ import {
   subscribeGlobalIdeas
 } from './mapping-idea-firebase.js';
 import { mountIdeaUpdates, unmountIdeaUpdates } from './idea-updates.js';
+import {
+  resolveCryptoLogoSymbol,
+  buildCryptoLogoUrl,
+  buildCryptoLogoAlt,
+  getCryptoBadgeStyle
+} from './crypto-logo.js';
 
 const THEME_KEY = 'dti_theme';
 const BOOKMARKS_KEY = 'dti_mi_bookmarks';
@@ -499,6 +505,22 @@ function getTickerBadgeSpec(item) {
       imgSrc: stockbitUrl
     };
   }
+  if (cat === 'Crypto') {
+    const cryptoSym = resolveCryptoLogoSymbol(item);
+    const style = getCryptoBadgeStyle(cryptoSym, cleanAlpha);
+    const imgSrc = cryptoSym
+      ? buildCryptoLogoUrl(cryptoSym, {
+          baseUrl: CONFIG.LOGOKIT_CRYPTO_BASE_URL,
+          token: CONFIG.LOGOKIT_TOKEN
+        })
+      : '';
+    return {
+      cls: style.cls,
+      text: style.text,
+      imgSrc,
+      alt: cryptoSym && imgSrc ? buildCryptoLogoAlt(cryptoSym) : ''
+    };
+  }
   if (/^(XAU|GOLD|EMAS)/.test(cleanAlpha)) {
     return { cls: 'is-gold', text: 'Au', imgSrc: '' };
   }
@@ -532,7 +554,7 @@ function renderSymbolBadgeHtml(item, sizeClass = '') {
   const cls = ['mi-symbol-badge', spec.cls, sizeClass].filter(Boolean).join(' ');
   const label = escapeHtml(item?.ticker || item?.category || 'MI');
   if (spec.imgSrc) {
-    return `<span class="${cls}" title="${label}"><img src="${escapeHtml(spec.imgSrc)}" alt="" loading="lazy" data-fallback-text="${escapeHtml(spec.text)}" /></span>`;
+    return `<span class="${cls}" title="${label}"><img src="${escapeHtml(spec.imgSrc)}" alt="${escapeHtml(spec.alt || '')}" loading="lazy" decoding="async" referrerpolicy="strict-origin-when-cross-origin" data-fallback-text="${escapeHtml(spec.text)}" /></span>`;
   }
   return `<span class="${cls}" title="${label}" aria-hidden="true">${escapeHtml(spec.text)}</span>`;
 }

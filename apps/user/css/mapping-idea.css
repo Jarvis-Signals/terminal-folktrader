@@ -643,6 +643,12 @@
 .mi-symbol-badge.is-sol { background: linear-gradient(135deg, #2dd4bf, #7c3aed); }
 .mi-symbol-badge.is-fx { background: linear-gradient(135deg, #38bdf8, #0369a1); }
 .mi-symbol-badge.is-idx { background: linear-gradient(135deg, #6366f1, #3730a3); }
+.mi-symbol-badge--lg {
+  width: 38px;
+  height: 38px;
+  font-size: 0.85rem;
+}
+.mi-symbol-badge.is-crypto { background: linear-gradient(135deg, #6366f1, #0ea5e9); }
 
 /* Strategy / Bias Arrow Icon (ideaStrategyIcon-C2druBYh) */
 .mi-strategy-pill {

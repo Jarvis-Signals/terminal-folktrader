@@ -53,6 +53,10 @@ export const CONFIG = {
   // Akhiran default bursa saham Indonesia di Yahoo Finance (ADRO -> ADRO.JK)
   DEFAULT_SUFFIX: '.JK',
 
+  // Logo Crypto via LogoKit Image API (publishable token untuk sisi klien)
+  LOGOKIT_CRYPTO_BASE_URL: 'https://img.logokit.com/crypto',
+  LOGOKIT_TOKEN: 'pk_frfd04660352375f3095b8',
+
   // Interval cek harga otomatis (detik). Berjalan hanya saat tab aktif & online. 0 = nonaktif.
   AUTO_REFRESH_SECONDS: 60,
 
