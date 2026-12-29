@@ -3,7 +3,12 @@ import {
   parseCSV,
   normalizeRows,
   hasSignalHeader,
-  parseYahooChartResponse
+  parseYahooChartResponse,
+  HIT_AT_SOURCE_RANK,
+  getHitAtSourceRank,
+  isHitAtUpgrade,
+  getHitDayWindowSec,
+  resolveExactHitAt
 } from './utils.js';
 
 let lwcPromise = null;
@@ -159,6 +164,122 @@ export async function fetchYahooQuote(symbol, startTimestampSec = null) {
   const data = await fetchYahooChart(symbol, { range: '1d', interval: '5m' });
   return data.quote;
 }
+
+/**
+ * Konfirmasi Tahap 2 presisi HitAt: mencoba interval 1m -> 5m -> 15m pada 1 hari kejadian hit.
+ * Tidak mengevaluasi ulang Auto-BEP / multi-buy; hanya mencocokkan targetLevel yang sudah terkunci.
+ */
+export async function fetchRefinedHitAt({
+  symbol,
+  status,
+  targetLevel,
+  isLong = true,
+  startSec = null,
+  reopenSec = 0,
+  isIdx = true,
+  offsetSec = null,
+  requireBreakOneTickTP = true,
+  requireBreakOneTickSL = true,
+  currentHitAt = null,
+  currentHitAtSource = 'quote',
+  nowSec = Math.floor(Date.now() / 1000)
+} = {}) {
+  if (!isYahooProxyConfigured() || !symbol || !Number.isFinite(targetLevel) || targetLevel <= 0) {
+    return { upgraded: false, pendingCandle: false, exhausted: true, hitAt: currentHitAt, hitAtSource: currentHitAtSource };
+  }
+
+  const curRank = getHitAtSourceRank(currentHitAtSource);
+  if (curRank >= HIT_AT_SOURCE_RANK.candle_1m) {
+    return { upgraded: false, pendingCandle: false, exhausted: true, hitAt: currentHitAt, hitAtSource: currentHitAtSource };
+  }
+
+  const effectiveOffsetSec = Number.isFinite(offsetSec) ? offsetSec : (isIdx ? 7 * 3600 : 0);
+  const effectiveStartSec = Math.max(
+    Number.isFinite(startSec) && startSec > 0 ? Math.floor(startSec) : 0,
+    Number.isFinite(reopenSec) && reopenSec > 0 ? Math.floor(reopenSec) : 0
+  );
+  const anchorSec = Number.isFinite(currentHitAt) && currentHitAt > 0
+    ? Math.floor(currentHitAt / 1000)
+    : nowSec;
+  const ageDays = Math.max(0, (nowSec - anchorSec) / 86400);
+
+  const { period1, period2 } = getHitDayWindowSec(anchorSec, {
+    offsetSec: effectiveOffsetSec,
+    effectiveStartSec,
+    nowSec
+  });
+  if (!(period2 > period1)) {
+    return { upgraded: false, pendingCandle: false, exhausted: true, hitAt: currentHitAt, hitAtSource: currentHitAtSource };
+  }
+
+  const tiers = [];
+  if (ageDays <= 7 && curRank < HIT_AT_SOURCE_RANK.candle_1m) tiers.push({ interval: '1m', source: 'candle_1m' });
+  if (ageDays <= 59 && curRank < HIT_AT_SOURCE_RANK.candle_5m) tiers.push({ interval: '5m', source: 'candle_5m' });
+  if (ageDays <= 59 && curRank < HIT_AT_SOURCE_RANK.candle_15m) tiers.push({ interval: '15m', source: 'candle_15m' });
+
+  if (tiers.length === 0) {
+    return { upgraded: false, pendingCandle: false, exhausted: true, hitAt: currentHitAt, hitAtSource: currentHitAtSource };
+  }
+
+  let sawNetworkError = false;
+  let sawEmptyOrNoBreach = false;
+  let bestCandidate = null;
+
+  for (const tier of tiers) {
+    try {
+      const res = await fetchYahooChart(symbol, {
+        interval: tier.interval,
+        period1,
+        period2
+      });
+      const candles = Array.isArray(res?.rawCandles) ? res.rawCandles : [];
+      const resolved = resolveExactHitAt({
+        candles,
+        status,
+        targetLevel,
+        isLong,
+        startSec,
+        reopenSec,
+        isIdx,
+        isDaily: false,
+        offsetSec: effectiveOffsetSec,
+        requireBreakOneTickTP,
+        requireBreakOneTickSL,
+        source: tier.source,
+        fallbackHitAt: currentHitAt,
+        fallbackSource: currentHitAtSource
+      });
+
+      if (resolved.matched) {
+        bestCandidate = resolved;
+        break;
+      }
+      sawEmptyOrNoBreach = true;
+    } catch {
+      sawNetworkError = true;
+    }
+  }
+
+  if (bestCandidate && isHitAtUpgrade(currentHitAtSource, bestCandidate.hitAtSource, currentHitAt, bestCandidate.hitAt)) {
+    return {
+      upgraded: true,
+      pendingCandle: false,
+      exhausted: bestCandidate.hitAtSource === 'candle_1m' || ageDays > 7,
+      hitAt: bestCandidate.hitAt,
+      hitAtSource: bestCandidate.hitAtSource
+    };
+  }
+
+  const isRecentToday = ageDays < 1;
+  return {
+    upgraded: false,
+    pendingCandle: sawEmptyOrNoBreach && isRecentToday,
+    exhausted: !sawNetworkError && !isRecentToday && ageDays > 7,
+    hitAt: currentHitAt,
+    hitAtSource: currentHitAtSource
+  };
+}
+
 
 /**
  * Opsional: mengambil daftar sinyal dari Google Sheets (jika SHEET_ID diisi).

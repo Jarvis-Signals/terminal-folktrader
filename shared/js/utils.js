@@ -1172,6 +1172,158 @@ export function isPriceBreakingTP(price, tpNum, isLong = true, requireBreakOneTi
   return isLong ? price > tpNum : price < tpNum;
 }
 
+export const HIT_AT_SOURCE_RANK = {
+  unknown: 0,
+  legacy: 0,
+  candle_1d: 1,
+  quote: 2,
+  candle_60m: 3,
+  candle_1h: 3,
+  candle_30m: 4,
+  candle_15m: 5,
+  candle_5m: 6,
+  candle_2m: 7,
+  candle_1m: 8,
+  manual: 99
+};
+
+export function normalizeHitAtSource(raw) {
+  const s = String(raw || '').trim().toLowerCase();
+  if (!s) return 'unknown';
+  return Object.prototype.hasOwnProperty.call(HIT_AT_SOURCE_RANK, s) ? s : 'unknown';
+}
+
+export function getHitAtSourceRank(raw) {
+  return HIT_AT_SOURCE_RANK[normalizeHitAtSource(raw)] ?? 0;
+}
+
+export function resolveCandleHitAtSource(interval = '', isDaily = false) {
+  if (isDaily) return 'candle_1d';
+  const norm = String(interval || '').trim().toLowerCase();
+  if (norm === '1m') return 'candle_1m';
+  if (norm === '2m') return 'candle_2m';
+  if (norm === '5m') return 'candle_5m';
+  if (norm === '15m') return 'candle_15m';
+  if (norm === '30m') return 'candle_30m';
+  if (norm === '60m' || norm === '90m' || norm === '1h') return 'candle_1h';
+  if (norm === '1d' || norm === '5d' || norm === '1wk' || norm === '1mo') return 'candle_1d';
+  return 'quote';
+}
+
+/**
+ * True hanya jika (nextSource, nextHitAt) merupakan peningkatan resolusi yang sah.
+ * - `manual` dan `candle_1m` tidak pernah ditimpa.
+ * - `quote` tidak pernah menimpa `candle_*` agar polling hari ini tidak menimpa tanggal hit historis.
+ */
+export function isHitAtUpgrade(prevSource, nextSource, prevHitAt = null, nextHitAt = null) {
+  const nextMs = Number(nextHitAt);
+  if (!Number.isFinite(nextMs) || nextMs <= 0) return false;
+
+  const prevNorm = normalizeHitAtSource(prevSource);
+  const nextNorm = normalizeHitAtSource(nextSource);
+  const prevRank = HIT_AT_SOURCE_RANK[prevNorm] ?? 0;
+  const nextRank = HIT_AT_SOURCE_RANK[nextNorm] ?? 0;
+
+  if (prevRank >= HIT_AT_SOURCE_RANK.manual) return false;
+  if (nextNorm === 'manual') return true;
+
+  const prevMs = Number(prevHitAt);
+  if (!Number.isFinite(prevMs) || prevMs <= 0) return true;
+
+  if (nextNorm === 'quote' && prevNorm.startsWith('candle_')) return false;
+  return nextRank > prevRank;
+}
+
+/**
+ * Window 1 hari lokal bursa berbasis gmtoffset (bebas timezone browser).
+ */
+export function getHitDayWindowSec(anchorSec, {
+  offsetSec = 7 * 3600,
+  effectiveStartSec = 0,
+  nowSec = Math.floor(Date.now() / 1000)
+} = {}) {
+  const safeAnchor = Number.isFinite(anchorSec) && anchorSec > 0 ? Math.floor(anchorSec) : nowSec;
+  const ymd = formatDateInOffset(safeAnchor, offsetSec);
+  const [y, m, d] = ymd.split('-').map(Number);
+  const localMidnightSec = Math.floor(Date.UTC(y, m - 1, d, 0, 0, 0) / 1000) - offsetSec;
+
+  const minStart = Number.isFinite(effectiveStartSec) && effectiveStartSec > 0
+    ? Math.max(localMidnightSec, Math.floor(effectiveStartSec) - 300)
+    : localMidnightSec;
+
+  const endOfLocalDaySec = localMidnightSec + 86400 + 300;
+  const liveCapSec = Math.ceil((nowSec + 60) / 60) * 60;
+  const period2 = Math.min(endOfLocalDaySec, liveCapSec);
+
+  return { ymd, period1: Math.max(0, minStart), period2 };
+}
+
+/**
+ * Helper Tahap 2: mencari candle pertama yang menembus targetLevel yang sudah terkunci
+ * (TP / SL / BEP) tanpa mengevaluasi ulang Auto-BEP atau average multi-buy.
+ */
+export function resolveExactHitAt({
+  candles = [],
+  status,
+  targetLevel,
+  isLong = true,
+  startSec = null,
+  reopenSec = 0,
+  isIdx = true,
+  isDaily = false,
+  offsetSec = 7 * 3600,
+  requireBreakOneTickTP = true,
+  requireBreakOneTickSL = true,
+  source = 'candle_1m',
+  fallbackHitAt = null,
+  fallbackSource = 'quote'
+} = {}) {
+  const lvl = Number(targetLevel);
+  if (!Array.isArray(candles) || candles.length === 0 || !Number.isFinite(lvl) || lvl <= 0) {
+    return { matched: false, hitAt: fallbackHitAt, hitAtSource: fallbackSource };
+  }
+
+  const isTP = status === 'Target Archived';
+  const isSL = status === 'Hit Stoploss';
+  if (!isTP && !isSL) {
+    return { matched: false, hitAt: fallbackHitAt, hitAtSource: fallbackSource };
+  }
+
+  const startBound = Number.isFinite(startSec) && startSec > 0 ? Math.floor(startSec) : 0;
+  const reopenBound = Number.isFinite(reopenSec) && reopenSec > 0 ? Math.ceil(reopenSec) : 0;
+  const effectiveStartSec = Math.max(startBound, reopenBound);
+
+  const sorted = [...candles]
+    .filter((c) => Number.isFinite(c?.ts) && Number.isFinite(c?.high) && Number.isFinite(c?.low))
+    .sort((a, b) => a.ts - b.ts);
+
+  for (const c of sorted) {
+    if (!isDaily && effectiveStartSec > 0 && c.ts < effectiveStartSec) continue;
+    if (isDaily && effectiveStartSec > 0) {
+      const cDate = formatDateInOffset(c.ts, offsetSec);
+      const startDate = formatDateInOffset(effectiveStartSec, offsetSec);
+      if (cDate < startDate) continue;
+    }
+
+    const breached = isTP
+      ? isPriceBreakingTP(isLong ? c.high : c.low, lvl, isLong, requireBreakOneTickTP, isIdx)
+      : isPriceBreakingSL(isLong ? c.low : c.high, lvl, isLong, requireBreakOneTickSL, isIdx);
+
+    if (breached) {
+      let hitMs = Math.floor(c.ts) * 1000;
+      if (isDaily && effectiveStartSec > 0) {
+        const cDate = formatDateInOffset(c.ts, offsetSec);
+        if (cDate === formatDateInOffset(effectiveStartSec, offsetSec)) {
+          hitMs = Math.max(hitMs, effectiveStartSec * 1000);
+        }
+      }
+      return { matched: true, hitAt: hitMs, hitAtSource: source };
+    }
+  }
+
+  return { matched: false, hitAt: fallbackHitAt, hitAtSource: fallbackSource };
+}
+
 export function evaluateTargetStatus(item, quote, archivedRecord, config = {}, buyHitsRecord = null) {
   // Split belum disesuaikan: tahan evaluasi harga sampai admin mengecek level
   const split = findPendingSplit(item, quote, archivedRecord, config);
@@ -1852,6 +2004,7 @@ export function evaluateTargetStatus(item, quote, archivedRecord, config = {}, b
     const lockedDocTarget = parsePrice(item?.TargetLevel);
     const lockedDocHitPrice = parsePrice(item?.HitPrice);
     const lockedDocHitAt = Number.isFinite(Number(item?.HitAt)) && Number(item.HitAt) > 0 ? Number(item.HitAt) : null;
+    const lockedDocHitAtSource = String(item?.HitAtSource || '').trim() || (lockedDocHitAt ? 'manual' : null);
     const lockedTargetLevel =
       lockedStatus === 'Target Archived'
         ? finalTpNum
@@ -1872,7 +2025,8 @@ export function evaluateTargetStatus(item, quote, archivedRecord, config = {}, b
       justArchived: false,
       justHitSL: false,
       hitPrice: lockedHitPrice,
-      hitAt: isLockedBep ? lockedDocHitAt : null,
+      hitAt: (lockedStatus === 'Target Archived' || lockedStatus === 'Hit Stoploss') ? lockedDocHitAt : null,
+      hitAtSource: (lockedStatus === 'Target Archived' || lockedStatus === 'Hit Stoploss') ? lockedDocHitAtSource : null,
       hitReason: isLockedBep ? 'BEP' : 'Manual',
       hitTargetLabel: lockedStatus === 'Target Archived' ? (finalTarget?.label || 'TP') : (isLockedBep ? 'BEP' : null),
       targetLevel: lockedTargetLevel,
@@ -1912,6 +2066,7 @@ export function evaluateTargetStatus(item, quote, archivedRecord, config = {}, b
         justHitSL: false,
         hitPrice: archivedRecord.hitPrice,
         hitAt: archivedRecord.hitAt,
+        hitAtSource: archivedRecord.hitAtSource || (String(archivedRecord.hitReason || '').toLowerCase() === 'manual' ? 'manual' : 'legacy'),
         hitReason: archivedRecord.hitReason || 'TP',
         hitTargetLabel: archivedRecord.hitTargetLabel || finalTarget?.label || 'TP',
         targetLevel: Number.isFinite(archivedRecord.targetLevel) ? archivedRecord.targetLevel : finalTpNum,
@@ -1941,6 +2096,7 @@ export function evaluateTargetStatus(item, quote, archivedRecord, config = {}, b
         justHitSL: false,
         hitPrice: archivedRecord.hitPrice,
         hitAt: archivedRecord.hitAt,
+        hitAtSource: archivedRecord.hitAtSource || (String(archivedRecord.hitReason || '').toLowerCase() === 'manual' ? 'manual' : 'legacy'),
         hitReason: isRecBep ? 'BEP' : (archivedRecord.hitReason || 'SL'),
         hitTargetLabel: isRecBep ? 'BEP' : (archivedRecord.hitTargetLabel || 'SL'),
         targetLevel: recTarget,
@@ -1960,6 +2116,8 @@ export function evaluateTargetStatus(item, quote, archivedRecord, config = {}, b
   const manualLower = String(item?.Status || '').toLowerCase();
   const buildManualResult = (fallbackPrice = NaN) => {
     if (manualLower.includes('archived') || manualLower.includes('achieved')) {
+      const docHitAt = Number.isFinite(Number(item?.HitAt)) && Number(item.HitAt) > 0 ? Number(item.HitAt) : null;
+      const docHitAtSource = String(item?.HitAtSource || '').trim() || (docHitAt ? 'manual' : null);
       return {
         status: 'Target Archived',
         tab: targetArchivedTab,
@@ -1968,8 +2126,9 @@ export function evaluateTargetStatus(item, quote, archivedRecord, config = {}, b
         justArchived: false,
         justHitSL: false,
         hitPrice: Number.isFinite(fallbackPrice) ? fallbackPrice : null,
-        hitAt: null,
-        hitReason: 'Manual',
+        hitAt: docHitAt,
+        hitAtSource: docHitAtSource,
+        hitReason: item?.HitReason || 'Manual',
         hitTargetLabel: finalTarget?.label || 'TP',
         targetLevel: finalTpNum,
         hitTargets: getHitTargetsList(true),
@@ -2010,6 +2169,7 @@ export function evaluateTargetStatus(item, quote, archivedRecord, config = {}, b
         justHitSL: false,
         hitPrice: resolvedHitPrice,
         hitAt: docHitAt,
+        hitAtSource: String(item?.HitAtSource || '').trim() || (docHitAt ? 'manual' : null),
         hitReason: isDocBep ? 'BEP' : (item?.HitReason || 'Manual'),
         hitTargetLabel: isDocBep ? 'BEP' : (item?.HitTargetLabel || 'SL'),
         targetLevel: resolvedTarget,
@@ -2040,6 +2200,7 @@ export function evaluateTargetStatus(item, quote, archivedRecord, config = {}, b
       justHitSL: false,
       hitPrice: null,
       hitAt: null,
+      hitAtSource: null,
       hitReason: null,
       hitTargetLabel: null,
       targetLevel: NaN,
@@ -2048,7 +2209,7 @@ export function evaluateTargetStatus(item, quote, archivedRecord, config = {}, b
     };
   }
 
-  const hitTPResult = (hitPrice, hitAt) => ({
+  const hitTPResult = (hitPrice, hitAt, hitAtSource = 'quote') => ({
     status: 'Target Archived',
     tab: targetArchivedTab,
     isArchived: true,
@@ -2057,6 +2218,7 @@ export function evaluateTargetStatus(item, quote, archivedRecord, config = {}, b
     justHitSL: false,
     hitPrice,
     hitAt,
+    hitAtSource,
     hitReason: 'TP',
     hitTargetLabel: finalTarget?.label || 'TP',
     targetLevel: finalTpNum,
@@ -2068,7 +2230,7 @@ export function evaluateTargetStatus(item, quote, archivedRecord, config = {}, b
     })
   });
 
-  const hitSLResult = (hitPrice, hitAt, { isBep = false, bepLevel = slNum } = {}) => {
+  const hitSLResult = (hitPrice, hitAt, { isBep = false, bepLevel = slNum, hitAtSource = 'quote' } = {}) => {
     const targetLevel = isBep && Number.isFinite(bepLevel) && bepLevel > 0 ? bepLevel : slNum;
     return {
       status: 'Hit Stoploss',
@@ -2079,6 +2241,7 @@ export function evaluateTargetStatus(item, quote, archivedRecord, config = {}, b
       justHitSL: true,
       hitPrice,
       hitAt,
+      hitAtSource,
       hitReason: isBep ? 'BEP' : 'SL',
       hitTargetLabel: isBep ? 'BEP' : 'SL',
       targetLevel,
@@ -2106,6 +2269,26 @@ export function evaluateTargetStatus(item, quote, archivedRecord, config = {}, b
   let tp1Reached = false;
   let tp1HitDateYmd = '';
 
+  const candleHitAtSource = resolveCandleHitAtSource(quote?.rawCandlesInterval, rawCandlesIsDaily);
+  const getCandleExitHitAtMs = (candle) => {
+    let ms = candle.ts * 1000;
+    if (rawCandlesIsDaily) {
+      const cDate = formatDateInOffset(candle.ts, offsetSec);
+      if (
+        evalStartInfo.isDailyEligible &&
+        evalStartInfo.dateYmd &&
+        evalStartInfo.startSec &&
+        cDate === evalStartInfo.dateYmd
+      ) {
+        ms = Math.max(ms, evalStartInfo.startSec * 1000);
+      }
+      if (reopenSec > 0 && cDate === formatDateInOffset(reopenSec, offsetSec)) {
+        ms = Math.max(ms, reopenSec * 1000);
+      }
+    }
+    return ms;
+  };
+
   if (startSec && rawCandles.length > 0) {
     for (const c of rawCandles) {
       if (!candleMatchesStart(c)) continue;
@@ -2132,19 +2315,19 @@ export function evaluateTargetStatus(item, quote, archivedRecord, config = {}, b
             : true;
         if (slCloser) {
           checkCandleBuys(c);
-          return hitSLResult(isLong ? c.low : c.high, c.ts * 1000, { isBep: useBepThisCandle, bepLevel: effectiveSlThisCandle });
+          return hitSLResult(isLong ? c.low : c.high, getCandleExitHitAtMs(c), { isBep: useBepThisCandle, bepLevel: effectiveSlThisCandle, hitAtSource: candleHitAtSource });
         }
         checkCandleBuys(c, finalTpNum);
-        return hitTPResult(isLong ? c.high : c.low, c.ts * 1000);
+        return hitTPResult(isLong ? c.high : c.low, getCandleExitHitAtMs(c), candleHitAtSource);
       }
 
       if (barSL) {
         checkCandleBuys(c);
-        return hitSLResult(isLong ? c.low : c.high, c.ts * 1000, { isBep: useBepThisCandle, bepLevel: effectiveSlThisCandle });
+        return hitSLResult(isLong ? c.low : c.high, getCandleExitHitAtMs(c), { isBep: useBepThisCandle, bepLevel: effectiveSlThisCandle, hitAtSource: candleHitAtSource });
       }
       if (barTP) {
         checkCandleBuys(c, finalTpNum);
-        return hitTPResult(isLong ? c.high : c.low, c.ts * 1000);
+        return hitTPResult(isLong ? c.high : c.low, getCandleExitHitAtMs(c), candleHitAtSource);
       }
 
       checkCandleBuys(c);
@@ -2214,24 +2397,24 @@ export function evaluateTargetStatus(item, quote, archivedRecord, config = {}, b
       const liveHitTP = isPriceBreakingTP(currentPrice, finalTpNum, isLong, requireBreakOneTickTP, isIdxSymbol);
       if (liveHitSL) {
         checkLiveBuys(true);
-        return hitSLResult(slHitPrice, liveTimestamp, { isBep: useBepLive, bepLevel: effectiveSlLive });
+        return hitSLResult(slHitPrice, liveTimestamp, { isBep: useBepLive, bepLevel: effectiveSlLive, hitAtSource: 'quote' });
       }
       if (liveHitTP) {
         checkLiveBuys(false);
-        return hitTPResult(tpHitPrice, liveTimestamp);
+        return hitTPResult(tpHitPrice, liveTimestamp, 'quote');
       }
       checkLiveBuys(true);
-      return hitSLResult(slHitPrice, liveTimestamp, { isBep: useBepLive, bepLevel: effectiveSlLive });
+      return hitSLResult(slHitPrice, liveTimestamp, { isBep: useBepLive, bepLevel: effectiveSlLive, hitAtSource: 'quote' });
     }
 
     if (tpHit) {
       // Hindari menandai Buy2/3 dari dayLow yang tidak diketahui urutannya bila sudah langsung hit TP
       checkLiveBuys(false);
-      return hitTPResult(tpHitPrice, liveTimestamp);
+      return hitTPResult(tpHitPrice, liveTimestamp, 'quote');
     }
     if (slHit) {
       checkLiveBuys(true);
-      return hitSLResult(slHitPrice, liveTimestamp, { isBep: useBepLive, bepLevel: effectiveSlLive });
+      return hitSLResult(slHitPrice, liveTimestamp, { isBep: useBepLive, bepLevel: effectiveSlLive, hitAtSource: 'quote' });
     }
 
     checkLiveBuys(canUseLiveDayRange);
@@ -2249,6 +2432,7 @@ export function evaluateTargetStatus(item, quote, archivedRecord, config = {}, b
     justHitSL: false,
     hitPrice: null,
     hitAt: null,
+    hitAtSource: null,
     hitReason: null,
     hitTargetLabel: null,
     targetLevel: NaN,

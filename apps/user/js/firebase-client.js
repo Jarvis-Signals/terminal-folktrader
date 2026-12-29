@@ -26,7 +26,7 @@ export const SIGNAL_CSV_COLUMNS = [
   'Entry', 'Buy1Label', 'Buy2', 'Buy2Label', 'Buy3', 'Buy3Label',
   'TP', 'TP1Label', 'TP2', 'TP2Label', 'TP3', 'TP3Label',
   'SL', 'StartDate', 'Period', 'Status', 'StatusLocked', 'AutoBEP',
-  'EffectiveAvg', 'TargetLevel', 'HitTargetLabel', 'HitPrice', 'HitReason', 'HitAt',
+  'EffectiveAvg', 'TargetLevel', 'HitTargetLabel', 'HitPrice', 'HitReason', 'HitAt', 'HitAtSource',
   'LogoURL', 'Analysis', 'ActionURL', 'createdAt', 'updatedAt'
 ];
 
@@ -35,7 +35,7 @@ export const RECAP_CSV_COLUMNS = [
   'Entry', 'Buy2', 'Buy3', 'EffectiveAvg',
   'TP', 'TP2', 'TP3', 'SL', 'AutoBEP',
   'TargetLevel', 'HitTargetLabel', 'HitPrice', 'ReturnPct', 'HitReason',
-  'StartDate', 'Period', 'HitAt', 'HitAtWIB', 'Analysis', 'updatedAt'
+  'StartDate', 'Period', 'HitAt', 'HitAtWIB', 'HitAtSource', 'Analysis', 'updatedAt'
 ];
 
 function getSdkVersion() {
@@ -157,6 +157,33 @@ function toNumOrNull(v) {
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
+const HIT_AT_RANK = {
+  unknown: 0,
+  legacy: 0,
+  candle_1d: 1,
+  quote: 2,
+  candle_60m: 3,
+  candle_1h: 3,
+  candle_30m: 4,
+  candle_15m: 5,
+  candle_5m: 6,
+  candle_2m: 7,
+  candle_1m: 8,
+  manual: 99
+};
+
+function canRefineHitAt(prevSrc, nextSrc, prevMs, nextMs) {
+  if (!Number.isFinite(nextMs) || nextMs <= 0) return false;
+  const p = String(prevSrc || '').trim().toLowerCase() || 'unknown';
+  const n = String(nextSrc || '').trim().toLowerCase() || 'unknown';
+  const pRank = HIT_AT_RANK[p] ?? 0;
+  const nRank = HIT_AT_RANK[n] ?? 0;
+  if (pRank >= HIT_AT_RANK.manual) return false;
+  if (!Number.isFinite(prevMs) || prevMs <= 0) return true;
+  if (n === 'quote' && p.startsWith('candle_')) return false;
+  return nRank > pRank;
+}
+
 function formatHitAtWib(ms) {
   const n = Number(ms);
   if (!Number.isFinite(n) || n <= 0) return '';
@@ -242,6 +269,7 @@ function toSignalDoc(raw, existing = null) {
     HitPrice: isClosedStatus(status) ? toStringOrEmpty(base.HitPrice).trim() : '',
     EffectiveAvg: isClosedStatus(status) ? toStringOrEmpty(base.EffectiveAvg).trim() : '',
     HitAt: isClosedStatus(status) ? (toNumOrNull(base.HitAt) || null) : null,
+    HitAtSource: isClosedStatus(status) ? toStringOrEmpty(base.HitAtSource).trim() : '',
     LogoURL: resolvedLogo,
     // Pertahankan teks Analysis apa adanya (termasuk newline & awalan simbol)
     Analysis: base.Analysis === null || base.Analysis === undefined ? '' : String(base.Analysis),
@@ -275,6 +303,7 @@ function toRecapDoc(sigDoc, meta = {}) {
   const hitTargetLabel = toStringOrEmpty(meta.HitTargetLabel || (isBepHit ? 'BEP' : (status === 'Hit Stoploss' ? 'SL' : 'TP'))).trim();
   const hitPrice = toStringOrEmpty(meta.HitPrice).trim();
   const hitAtMs = toNumOrNull(meta.HitAt) || null;
+  const hitAtSource = toStringOrEmpty(meta.HitAtSource).trim();
   const retPct = computeReturnPct(entry, tp, effectiveAvg, targetLevel, status, hitReason);
 
   return {
@@ -301,6 +330,7 @@ function toRecapDoc(sigDoc, meta = {}) {
     Period: sigDoc.Period || '',
     HitAt: hitAtMs,
     HitAtWIB: hitAtMs ? formatHitAtWib(hitAtMs) : '',
+    HitAtSource: hitAtSource,
     Analysis: sigDoc.Analysis || '',
     updatedAt: Date.now()
   };
@@ -350,6 +380,7 @@ function mapDocToAppSignal(docId, rawData) {
     HitPrice: toStringOrEmpty(d.HitPrice).trim(),
     EffectiveAvg: toStringOrEmpty(d.EffectiveAvg).trim(),
     HitAt: toNumOrNull(d.HitAt),
+    HitAtSource: toStringOrEmpty(d.HitAtSource).trim(),
     LogoURL: resolvedLogo,
     Analysis: d.Analysis === null || d.Analysis === undefined ? '' : String(d.Analysis),
     PostTradeNote: d.PostTradeNote === null || d.PostTradeNote === undefined ? '' : String(d.PostTradeNote),
@@ -494,7 +525,7 @@ const MAX_AUDIT_LOG_ENTRIES = 25;
 const AUDIT_TRACKED_FIELDS = [
   'Entry', 'Buy2', 'Buy3', 'TP', 'TP2', 'TP3', 'SL',
   'Status', 'Tab', 'StatusLocked', 'AutoBEP', 'Period',
-  'Analysis', 'PostTradeNote'
+  'Analysis', 'PostTradeNote', 'HitAt', 'HitAtSource'
 ];
 
 function maskEmailForAudit(email) {
@@ -662,6 +693,7 @@ export async function postFirestoreAction(payload) {
         HitPrice: '',
         EffectiveAvg: '',
         HitAt: null,
+          HitAtSource: '',
         updatedAt: Date.now()
       };
       const changes = diffSignalFields(existing, { ...(existing || {}), ...nextPatch });
@@ -721,12 +753,19 @@ export async function postFirestoreAction(payload) {
         const hitPriceVal = toStringOrEmpty(item.HitPrice).trim();
         const effectiveAvgVal = toStringOrEmpty(item.EffectiveAvg).trim();
         const hitAtMs = toNumOrNull(item.HitAt) || null;
+        const hitAtSourceVal = toStringOrEmpty(item.HitAtSource).trim();
+        const existingHitAtMs = toNumOrNull(existing.HitAt) || null;
+        const existingHitAtSourceVal = toStringOrEmpty(existing.HitAtSource).trim();
         const existingRawTab = String(existing.Tab || '').trim().toLowerCase();
-        const alreadyClosedSame =
+        const sameCloseState =
           normalizeSignalStatus(existing.Status) === nextStatus &&
           existingRawTab === nextTab.toLowerCase() &&
           toStringOrEmpty(existing.HitReason).trim().toUpperCase() === hitReasonVal.toUpperCase() &&
           toStringOrEmpty(existing.TargetLevel).trim() === targetLevelVal;
+        const isRefiningHitAt =
+          sameCloseState &&
+          canRefineHitAt(existingHitAtSourceVal, hitAtSourceVal, existingHitAtMs, hitAtMs);
+        const alreadyClosedSame = sameCloseState && !isRefiningHitAt;
         const mergedForRecap = {
           ...existing,
           id: docId,
@@ -737,29 +776,43 @@ export async function postFirestoreAction(payload) {
           TargetLevel: targetLevelVal,
           HitPrice: hitPriceVal,
           EffectiveAvg: effectiveAvgVal,
-          HitAt: hitAtMs
+          HitAt: hitAtMs,
+          HitAtSource: hitAtSourceVal
         };
         if (!alreadyClosedSame) {
           const hitChanges = diffSignalFields(existing, mergedForRecap);
           const nextAuditLog = appendAuditLog(
             existing?.auditLog,
-            buildAuditEntry({ action: 'auto_hit', user, changes: hitChanges })
+            buildAuditEntry({
+              action: isRefiningHitAt ? 'refine_hit_at' : 'auto_hit',
+              user,
+              changes: hitChanges
+            })
           );
+          const patchData = isRefiningHitAt
+            ? {
+                HitAt: hitAtMs,
+                HitAtSource: hitAtSourceVal,
+                auditLog: nextAuditLog,
+                updatedAt: Date.now()
+              }
+            : {
+                Tab: nextTab,
+                Status: nextStatus,
+                HitReason: hitReasonVal,
+                HitTargetLabel: hitTargetLabelVal,
+                TargetLevel: targetLevelVal,
+                HitPrice: hitPriceVal,
+                EffectiveAvg: effectiveAvgVal,
+                HitAt: hitAtMs,
+                HitAtSource: hitAtSourceVal,
+                auditLog: nextAuditLog,
+                updatedAt: Date.now()
+              };
           ops.push({
             type: 'set',
             ref: sigRef,
-            data: {
-              Tab: nextTab,
-              Status: nextStatus,
-              HitReason: hitReasonVal,
-              HitTargetLabel: hitTargetLabelVal,
-              TargetLevel: targetLevelVal,
-              HitPrice: hitPriceVal,
-              EffectiveAvg: effectiveAvgVal,
-              HitAt: hitAtMs,
-              auditLog: nextAuditLog,
-              updatedAt: Date.now()
-            },
+            data: patchData,
             opts: { merge: true }
           });
         }
@@ -806,7 +859,7 @@ export async function postFirestoreAction(payload) {
           closedIds.add(d.id);
           const prevRecap = existingRecapMap.get(d.id) || {};
           const mergedMeta = { ...prevRecap };
-          for (const key of ['EffectiveAvg', 'TargetLevel', 'HitTargetLabel', 'HitPrice', 'HitReason', 'HitAt']) {
+          for (const key of ['EffectiveAvg', 'TargetLevel', 'HitTargetLabel', 'HitPrice', 'HitReason', 'HitAt', 'HitAtSource']) {
             const val = sigData[key];
             if (val !== undefined && val !== null && String(val).trim() !== '') {
               mergedMeta[key] = val;

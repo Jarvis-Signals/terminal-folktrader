@@ -1,0 +1,19 @@
+{
+  "name": "folktrader-hitat-v2-patch",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Skrip patch 2-tahap HitAt (1m -> 5m -> 15m -> 1d + HitAtSource) dan suite pengujian unit Node.js untuk terminal-folktrader-v1.5.6.",
+  "engines": {
+    "node": ">=18.18.0"
+  },
+  "scripts": {
+    "patch:dry-run": "python3 patch_hitat_v2.py --dry-run --check-syntax",
+    "patch:apply": "python3 patch_hitat_v2.py --out terminal-folktrader-v1.5.6-hitat-v2.zip --check-syntax",
+    "test": "node --test test_hitat_v2.mjs test_hitat_fetch_v2.mjs test_hitat_firebase_v2.mjs",
+    "test:utils": "node --test test_hitat_v2.mjs",
+    "test:fetch": "node --test test_hitat_fetch_v2.mjs",
+    "test:firebase": "node --test test_hitat_firebase_v2.mjs",
+    "verify": "bash run_all_hitat_tests.sh"
+  }
+}

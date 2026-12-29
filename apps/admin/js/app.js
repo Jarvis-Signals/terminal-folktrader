@@ -51,7 +51,10 @@ import {
   buildDemoChartData,
   parsePriceInput,
   priceToString,
-  isIdxStockSymbol
+  isIdxStockSymbol,
+  isHitAtUpgrade,
+  getHitAtSourceRank,
+  HIT_AT_SOURCE_RANK
 } from './utils.js';
 import { hydrateIdxHolidaysFromStorage, ensureIdxHolidaysLoaded } from './idx-holidays.js';
 import { renderCumulativePerfChart, invalidateIhsgCache, getPerfCalcMode } from './perf-chart.js';
@@ -65,7 +68,8 @@ import {
   fetchYahooChart,
   fetchYahooQuote,
   fetchSheetSignals,
-  ensureLightweightCharts
+  ensureLightweightCharts,
+  fetchRefinedHitAt
 } from './api.js';
 import { initPWA } from './pwa.js';
 import { initDisclaimer, isDisclaimerOpen, closeDisclaimerModal } from './disclaimer.js';
@@ -217,14 +221,17 @@ function persistQuotesCache() {
   writeJSON(STORAGE_KEYS.quotesCache, slimCache);
 }
 
-function formatSavedTime(timestamp) {
+function formatSavedTime(timestamp, { appendWib = true } = {}) {
   if (!Number.isFinite(timestamp)) return '-';
-  return new Date(timestamp).toLocaleString('id-ID', {
+  const formatted = new Date(timestamp).toLocaleString('id-ID', {
+    timeZone: 'Asia/Jakarta',
     day: '2-digit',
     month: 'short',
     hour: '2-digit',
-    minute: '2-digit'
+    minute: '2-digit',
+    hour12: false
   });
+  return appendWib ? `${formatted} WIB` : formatted;
 }
 
 function formatShortSignedPct(val) {
@@ -3505,6 +3512,7 @@ function buildRecapHitPayload(item, evalInfo, origItem = null) {
   const hitAt = Number.isFinite(evalInfo.hitAt) && evalInfo.hitAt > 0
     ? evalInfo.hitAt
     : (isTP || evalInfo.status === 'Hit Stoploss' ? Date.now() : '');
+  const hitAtSource = evalInfo.hitAtSource || (Number.isFinite(evalInfo.hitAt) && evalInfo.hitAt > 0 ? 'quote' : 'unknown');
 
   return {
     id: item?.id || '',
@@ -3517,6 +3525,7 @@ function buildRecapHitPayload(item, evalInfo, origItem = null) {
     HitTargetLabel: hitTargetLabel,
     HitPrice: hitPrice !== '' ? String(hitPrice) : '',
     HitAt: hitAt,
+    HitAtSource: hitAtSource,
     HitReason: isBep ? 'BEP' : (evalInfo.hitReason || (isTP ? 'TP' : 'SL')),
     matchTicker: src?.Ticker || item?.Ticker || '',
     matchYahooSymbol: src?.YahooSymbol || item?.YahooSymbol || '',
@@ -3533,6 +3542,8 @@ function buildRecapSyncSignature(item, hitPayload) {
     hitPayload.TargetLevel,
     hitPayload.EffectiveAvg,
     hitPayload.HitPrice,
+    hitPayload.HitAt || '',
+    hitPayload.HitAtSource || '',
     item?.Period || ''
   ].join('|');
 }
@@ -3585,6 +3596,7 @@ async function syncClosedSignalsToSheet(entries = []) {
               entry.item.HitPrice = entry.payload.HitPrice;
               entry.item.EffectiveAvg = entry.payload.EffectiveAvg;
               entry.item.HitAt = entry.payload.HitAt || null;
+              entry.item.HitAtSource = entry.payload.HitAtSource || entry.item.HitAtSource || '';
               if (entry.item._sheetOrig) {
                 entry.item._sheetOrig.Tab = entry.payload.Tab;
                 entry.item._sheetOrig.Status = entry.payload.Status;
@@ -3594,6 +3606,7 @@ async function syncClosedSignalsToSheet(entries = []) {
                 entry.item._sheetOrig.HitPrice = entry.payload.HitPrice;
                 entry.item._sheetOrig.EffectiveAvg = entry.payload.EffectiveAvg;
                 entry.item._sheetOrig.HitAt = entry.payload.HitAt || null;
+                entry.item._sheetOrig.HitAtSource = entry.payload.HitAtSource || entry.item._sheetOrig.HitAtSource || '';
               }
             }
             syncedCount++;
@@ -3768,15 +3781,22 @@ function evaluateAndPersistAll(notify = true) {
     const curForItem = quoteForItem?.currency || (symbol.endsWith('.JK') ? 'IDR' : '');
 
     if (evalInfo.justArchived) {
+      const nextHitAtSource = evalInfo.hitAtSource || (Number.isFinite(evalInfo.hitAt) && evalInfo.hitAt > 0 ? 'quote' : 'unknown');
+      const canUpgradeHitAt = isHitAtUpgrade(existing?.hitAtSource, nextHitAtSource, existing?.hitAt, evalInfo.hitAt);
       const sameSaved =
         existing &&
         existing.status === 'Target Archived' &&
-        isArchivedRecordCompatible(existing, item);
+        isArchivedRecordCompatible(existing, item) &&
+        !canUpgradeHitAt;
       if (!sameSaved) {
         state.archivedMap[key] = {
           status: 'Target Archived',
           hitPrice: evalInfo.hitPrice,
           hitAt: evalInfo.hitAt || Date.now(),
+          hitAtSource: nextHitAtSource,
+          hitAtRefineAttempts: 0,
+          hitAtLastTriedAt: 0,
+          hitAtExhausted: nextHitAtSource === 'candle_1m' || nextHitAtSource === 'manual',
           hitReason: 'TP',
           targetLevel: Number.isFinite(evalInfo.targetLevel) ? evalInfo.targetLevel : undefined,
           hitTargetLabel: evalInfo.hitTargetLabel || undefined,
@@ -3801,10 +3821,13 @@ function evaluateAndPersistAll(notify = true) {
         }
       }
     } else if (evalInfo.justHitSL) {
+      const nextHitAtSource = evalInfo.hitAtSource || (Number.isFinite(evalInfo.hitAt) && evalInfo.hitAt > 0 ? 'quote' : 'unknown');
+      const canUpgradeHitAt = isHitAtUpgrade(existing?.hitAtSource, nextHitAtSource, existing?.hitAt, evalInfo.hitAt);
       const sameSaved =
         existing &&
         (existing.status === 'Hit Stoploss' || existing.status === 'Stop Loss') &&
-        isArchivedRecordCompatible(existing, item);
+        isArchivedRecordCompatible(existing, item) &&
+        !canUpgradeHitAt;
       if (!sameSaved) {
         const isBepHit =
           evalInfo.isClosedBep === true ||
@@ -3813,6 +3836,10 @@ function evaluateAndPersistAll(notify = true) {
           status: 'Hit Stoploss',
           hitPrice: evalInfo.hitPrice,
           hitAt: evalInfo.hitAt || Date.now(),
+          hitAtSource: nextHitAtSource,
+          hitAtRefineAttempts: 0,
+          hitAtLastTriedAt: 0,
+          hitAtExhausted: nextHitAtSource === 'candle_1m' || nextHitAtSource === 'manual',
           hitReason: isBepHit ? 'BEP' : (evalInfo.hitReason || 'SL'),
           targetLevel: Number.isFinite(evalInfo.targetLevel) ? evalInfo.targetLevel : undefined,
           hitTargetLabel: isBepHit ? 'BEP' : (evalInfo.hitTargetLabel || undefined),
@@ -7486,6 +7513,214 @@ async function loadSignalList({ forceFetch = false } = {}) {
   rebuildSignalsFromBase(baseSignals);
 }
 
+const hitAtRefineInFlight = new Set();
+const HIT_AT_MAX_ATTEMPTS = 5;
+const HIT_AT_MAX_CONCURRENT = 3;
+const HIT_AT_MAX_PER_CYCLE = 10;
+
+function persistArchivedMapSafe() {
+  writeJSON(STORAGE_KEYS.archivedState, state.archivedMap);
+}
+
+function shouldTryRefineHitAt(rec, item, nowMs = Date.now()) {
+  if (!item || item.StatusLocked === true) return false;
+  const reason = String(rec?.hitReason || item?.HitReason || '').trim().toUpperCase();
+  if (reason === 'MANUAL') return false;
+
+  const status = rec?.status;
+  if (status !== 'Target Archived' && status !== 'Hit Stoploss') return false;
+  if (rec?.hitAtExhausted === true) return false;
+
+  const src = rec?.hitAtSource || 'legacy';
+  const rank = getHitAtSourceRank(src);
+  if (rank >= HIT_AT_SOURCE_RANK.candle_1m) return false;
+
+  const attempts = Number(rec?.hitAtRefineAttempts || 0);
+  if (attempts >= HIT_AT_MAX_ATTEMPTS) return false;
+
+  const lastTried = Number(rec?.hitAtLastTriedAt || 0);
+  const hitAtMs = Number(rec?.hitAt || item?.HitAt || 0);
+  const ageDays = hitAtMs > 0 ? Math.max(0, (nowMs - hitAtMs) / 86400000) : 0;
+
+  if (ageDays > 59) return false;
+
+  const cooldownMs = ageDays < 1 ? 90 * 1000 : 30 * 60 * 1000;
+  if (lastTried > 0 && nowMs - lastTried < cooldownMs) return false;
+  return true;
+}
+
+async function refineClosedHitTimes() {
+  if (state.demoMode || (typeof isYahooProxyConfigured === 'function' && !isYahooProxyConfigured())) return;
+
+  const nowMs = Date.now();
+  const candidates = [];
+
+  for (const item of state.signals) {
+    if (candidates.length >= HIT_AT_MAX_PER_CYCLE) break;
+    const key = getSignalKey(item);
+    const symbol = resolveYahooSymbol(item, CONFIG.DEFAULT_SUFFIX);
+    if (!key || !symbol || hitAtRefineInFlight.has(key)) continue;
+
+    const quote = state.quotes[symbol] || null;
+    const storedArch = state.archivedMap[key] || null;
+    const archCompat = storedArch && isArchivedRecordCompatible(storedArch, item) ? storedArch : null;
+    const evalInfo = evaluateTargetStatus(item, quote, archCompat, CONFIG, state.buyHitsMap[key] || null);
+
+    if (evalInfo.status !== 'Target Archived' && evalInfo.status !== 'Hit Stoploss') continue;
+
+    const snapshot = archCompat || {
+      status: evalInfo.status,
+      hitPrice: evalInfo.hitPrice,
+      hitAt: evalInfo.hitAt || item?.HitAt || null,
+      hitAtSource: evalInfo.hitAtSource || item?.HitAtSource || 'legacy',
+      hitReason: evalInfo.hitReason || (evalInfo.status === 'Hit Stoploss' ? 'SL' : 'TP'),
+      targetLevel: Number.isFinite(evalInfo.targetLevel) ? evalInfo.targetLevel : undefined,
+      hitTargetLabel: evalInfo.hitTargetLabel || undefined,
+      effectiveAvg: Number.isFinite(evalInfo.effectiveAvg) ? evalInfo.effectiveAvg : null,
+      hitBuys: evalInfo.hasMultiBuy ? evalInfo.hitBuys : [],
+      hitAtRefineAttempts: 0,
+      hitAtLastTriedAt: 0,
+      hitAtExhausted: false
+    };
+
+    if (!shouldTryRefineHitAt(snapshot, item, nowMs)) continue;
+
+    const entryNum = parsePrice(item?.Entry);
+    const tpNum = parsePrice(item?.TP);
+    const slNum = parsePrice(item?.SL);
+    const lockedTarget = Number.isFinite(snapshot.targetLevel)
+      ? snapshot.targetLevel
+      : (evalInfo.status === 'Target Archived' ? (evalInfo.finalTarget?.price ?? tpNum) : slNum);
+    if (!Number.isFinite(lockedTarget) || lockedTarget <= 0) continue;
+
+    const evalStartInfo = getSignalEvalStartInfo(item, quote, CONFIG);
+    candidates.push({
+      key,
+      item,
+      symbol,
+      quote,
+      evalInfo,
+      snapshot,
+      entryNum,
+      tpNum,
+      slNum,
+      lockedTarget,
+      evalStartInfo
+    });
+  }
+
+  if (candidates.length === 0) return;
+
+  let anyUpgraded = false;
+  let anyMetaChanged = false;
+  const syncQueue = [];
+
+  for (let i = 0; i < candidates.length; i += HIT_AT_MAX_CONCURRENT) {
+    const batch = candidates.slice(i, i + HIT_AT_MAX_CONCURRENT);
+    await Promise.allSettled(
+      batch.map(async (c) => {
+        hitAtRefineInFlight.add(c.key);
+        try {
+          const result = await fetchRefinedHitAt({
+            symbol: c.symbol,
+            status: c.snapshot.status,
+            targetLevel: c.lockedTarget,
+            isLong: c.evalInfo.isLong !== false,
+            startSec: c.evalStartInfo.startSec,
+            reopenSec: Number(c.item?.reopenedAt) > 0 ? Math.ceil(c.item.reopenedAt / 1000) : 0,
+            isIdx: c.evalStartInfo.isIdx,
+            offsetSec: Number.isFinite(c.quote?.gmtoffset) ? c.quote.gmtoffset : (c.evalStartInfo.isIdx ? 7 * 3600 : 0),
+            requireBreakOneTickTP: CONFIG.TP_REQUIRE_BREAK_ONE_TICK !== false,
+            requireBreakOneTickSL: CONFIG.SL_REQUIRE_BREAK_ONE_TICK !== false,
+            currentHitAt: c.snapshot.hitAt,
+            currentHitAtSource: c.snapshot.hitAtSource
+          });
+
+          const liveItem = state.signals.find((x) => getSignalKey(x) === c.key);
+          if (!liveItem || liveItem.StatusLocked === true) return;
+
+          const latestArch = state.archivedMap[c.key] || null;
+          if (latestArch && !isArchivedRecordCompatible(latestArch, liveItem)) return;
+          if (String(latestArch?.hitAtSource || '').toLowerCase() === 'manual') return;
+
+          const prevSource = latestArch?.hitAtSource || c.snapshot.hitAtSource || 'legacy';
+          const prevHitAt = latestArch?.hitAt ?? c.snapshot.hitAt;
+          const prevAttempts = Number(latestArch?.hitAtRefineAttempts ?? c.snapshot.hitAtRefineAttempts ?? 0);
+
+          // Sengaja tidak memaksa key buy2Level/buy3Level/tp2Level/tp3Level saat latestArch null
+          // agar isArchivedRecordCompatible (berbasis hasOwn) tidak gagal karena perbedaan nama kolom.
+          const baseRec = latestArch || {
+            status: c.snapshot.status,
+            hitPrice: c.snapshot.hitPrice,
+            hitAt: prevHitAt,
+            hitReason: c.snapshot.hitReason,
+            targetLevel: c.lockedTarget,
+            hitTargetLabel: c.snapshot.hitTargetLabel,
+            entryLevel: Number.isFinite(c.entryNum) ? c.entryNum : null,
+            hitBuys: c.snapshot.hitBuys || [],
+            effectiveAvg: c.snapshot.effectiveAvg,
+            tpLevel: Number.isFinite(c.tpNum) ? c.tpNum : null,
+            slLevel: Number.isFinite(c.slNum) ? c.slNum : null,
+            startDate: normalizeStartDateKey(liveItem?.StartDate),
+            symbol: c.symbol
+          };
+
+          if (result.upgraded && isHitAtUpgrade(prevSource, result.hitAtSource, prevHitAt, result.hitAt)) {
+            state.archivedMap[c.key] = {
+              ...baseRec,
+              hitAt: result.hitAt,
+              hitAtSource: result.hitAtSource,
+              hitAtRefineAttempts: prevAttempts + 1,
+              hitAtLastTriedAt: Date.now(),
+              hitAtExhausted: result.exhausted === true || result.hitAtSource === 'candle_1m'
+            };
+            anyUpgraded = true;
+            anyMetaChanged = true;
+
+            const updatedEval = {
+              ...c.evalInfo,
+              hitAt: result.hitAt,
+              hitAtSource: result.hitAtSource
+            };
+            syncQueue.push({ key: c.key, item: liveItem, evalInfo: updatedEval });
+          } else {
+            state.archivedMap[c.key] = {
+              ...baseRec,
+              hitAtSource: prevSource,
+              hitAtRefineAttempts: prevAttempts + (result.pendingCandle ? 0 : 1),
+              hitAtLastTriedAt: Date.now(),
+              hitAtExhausted: result.exhausted === true
+            };
+            anyMetaChanged = true;
+          }
+        } finally {
+          hitAtRefineInFlight.delete(c.key);
+        }
+      })
+    );
+  }
+
+  if (anyMetaChanged) persistArchivedMapSafe();
+  if (anyUpgraded) {
+    renderIdeas();
+    if (syncQueue.length > 0 && typeof buildRecapHitPayload === 'function') {
+      const entries = syncQueue.map(({ key, item, evalInfo }) => {
+        const payload = buildRecapHitPayload(item, evalInfo);
+        return {
+          key,
+          item,
+          sig: typeof buildRecapSyncSignature === 'function' ? buildRecapSyncSignature(item, payload) : '',
+          payload
+        };
+      });
+      if (typeof syncClosedSignalsToSheet === 'function') {
+        void syncClosedSignalsToSheet(entries);
+      }
+      // Jika Firestore sync memakai fungsi terpisah, teruskan entries.map((e) => e.payload) di sini.
+    }
+  }
+}
+
 async function refreshData({ notifyArchived = true, notifySheetError = false, forceFetch = false } = {}) {
   if (state.loading || isAdminGateLocked()) return;
   state.loading = true;
@@ -7584,6 +7819,7 @@ async function refreshData({ notifyArchived = true, notifySheetError = false, fo
     persistQuotesCache();
 
     const didNotifyHit = evaluateAndPersistAll(notifyArchived);
+    void refineClosedHitTimes();
     void maybeBootstrapRecapSheet();
     const offline = !navigator.onLine;
 
@@ -8767,6 +9003,7 @@ function bindEvents() {
                   ? String(prevArch.hitPrice)
                   : (origItem?.HitPrice || existingItem?.HitPrice || ''),
                 HitAt: prevArch?.hitAt || origItem?.HitAt || existingItem?.HitAt || Date.now(),
+          HitAtSource: prevArch?.hitAtSource || origItem?.HitAtSource || existingItem?.HitAtSource || 'manual',
                 HitReason: preservedReason || (status === 'Target Archived' ? 'TP' : 'SL')
               }
             : {
