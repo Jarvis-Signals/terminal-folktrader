@@ -41,6 +41,7 @@ import {
   summarizeForSnapshot,
   computeSnapshotStats,
 } from './technicals.js';
+import { createChartInteractionController } from './screener-chart-ux.js';
 import {
   isScreenerFirebaseConfigured,
   getScreenerUser,
@@ -110,6 +111,7 @@ const dom = {
   chartMeta: $('scChartMeta'),
   chartMount: $('scChartMount'),
   chartState: $('scChartState'),
+  resetChartBtn: $('scResetChartBtn'),
   gaugeMA: $('scGaugeMA'),
   gaugeMALabel: $('scGaugeMALabel'),
   gaugeMACounts: $('scGaugeMACounts'),
@@ -229,6 +231,7 @@ let overlaySeriesMap = {};
 let pivotLines = [];
 let oscSeriesList = [];
 let chartResizeObserver = null;
+let chartUx = null;
 let toastTimer = null;
 
 function showToast(message) {
@@ -1215,6 +1218,8 @@ function showChartOverlayMessage(msg) {
     dom.chartState.hidden = true;
     return;
   }
+  chartUx?.closeMenu();
+  if (dom.resetChartBtn) dom.resetChartBtn.hidden = true;
   dom.chartState.textContent = msg;
   dom.chartState.hidden = false;
 }
@@ -1238,7 +1243,9 @@ async function renderCandlestickChart(candles, isIntraday) {
       grid: { vertLines: { color: colors.grid }, horzLines: { color: colors.grid } },
       crosshair: { mode: LWC.CrosshairMode.Normal },
       rightPriceScale: { borderColor: colors.border, minimumWidth: CHART_PRICE_SCALE_MIN_WIDTH },
-      timeScale: { borderColor: colors.border, timeVisible: isIntraday, secondsVisible: false }
+      timeScale: { borderColor: colors.border, timeVisible: isIntraday, secondsVisible: false },
+      handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: true },
+      handleScale: { mouseWheel: true, pinch: true, axisPressedMouseMove: { time: true, price: true }, axisDoubleClickReset: { time: true, price: true } }
     });
 
     candleSeries = chartInstance.addSeries(LWC.CandlestickSeries, {
@@ -1279,6 +1286,25 @@ async function renderCandlestickChart(candles, isIntraday) {
       });
       chartResizeObserver.observe(dom.chartMount);
     }
+
+    if (!chartUx) {
+      chartUx = createChartInteractionController({
+        mount: dom.chartMount,
+        resetBtn: dom.resetChartBtn,
+        getChart: () => chartInstance,
+        getMainSeries: () => candleSeries,
+        getLastPrice: () => state.selectedCandles[state.selectedCandles.length - 1]?.close ?? null,
+        onRefresh: () => {
+          if (state.selectedTicker) {
+            loadTickerChart(state.selectedTicker);
+            showToast(`Memuat ulang ${state.selectedTicker}...`);
+          }
+        },
+        onNotify: (msg) => showToast(msg),
+        isLocked: () => isAdminGateLocked() || Boolean(dom.chartState && !dom.chartState.hidden)
+      });
+      chartUx.attach();
+    }
   } else {
     chartInstance.timeScale().applyOptions({ timeVisible: isIntraday });
   }
@@ -1300,7 +1326,11 @@ async function renderCandlestickChart(candles, isIntraday) {
   volumeSeries.setData(volumeData);
   applyChartOverlays();
   applyOscillatorPanes();
-  chartInstance.timeScale().fitContent();
+  if (chartUx) {
+    chartUx.resetView({ silent: true });
+  } else {
+    chartInstance.timeScale().fitContent();
+  }
 
   const last = candles[candles.length - 1];
   if (dom.ohlcBar) dom.ohlcBar.textContent = formatOhlcText(last, last?.volume);
@@ -1331,6 +1361,7 @@ function setAdminGateChecking(checking) {
 }
 
 function clearScreenerChartData() {
+  chartUx?.resetState();
   try {
     clearOverlaysAndPivots();
     clearOscillatorPanes();
@@ -1629,6 +1660,14 @@ function bindEvents() {
     }
   });
 
+  dom.resetChartBtn?.addEventListener('click', () => {
+    if (chartUx) {
+      chartUx.resetView({ silent: false });
+    } else {
+      chartInstance?.timeScale().fitContent();
+    }
+  });
+
   dom.quickForm?.addEventListener('submit', (e) => {
     e.preventDefault();
     const raw = dom.quickInput?.value || '';
@@ -1725,8 +1764,20 @@ function bindEvents() {
   dom.exportCsvBtn?.addEventListener('click', exportFilteredCsv);
 
   document.addEventListener('keydown', (e) => {
+    if (e.altKey && !e.ctrlKey && !e.metaKey && (e.code === 'KeyR' || String(e.key || '').toLowerCase() === 'r')) {
+      const tag = e.target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) return;
+      if (isAdminGateLocked() || !chartInstance || !state.selectedCandles.length || (dom.chartState && !dom.chartState.hidden)) return;
+      e.preventDefault();
+      chartUx?.resetView({ silent: false });
+      return;
+    }
     if (e.key === 'Escape') {
       if (isAdminGateLocked()) return;
+      if (chartUx?.isMenuOpen()) {
+        chartUx.closeMenu();
+        return;
+      }
       if (isDisclaimerOpen()) {
         closeDisclaimerModal();
         return;

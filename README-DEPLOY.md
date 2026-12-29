@@ -5,13 +5,18 @@ Dokumen ini merangkum perubahan utama hingga **v1.5.6** dan langkah deploy untuk
 ## Ringkasan v1.5.6 (Deteksi Libur BEI Hybrid JSON Tahunan)
 * **Deteksi Otomatis Hari Libur BEI (`shared/js/idx-holidays.js` & `shared/data/holidays/2023–2027.json`):** Menggunakan pendekatan *hybrid* JSON tahunan (hydrate sinkron dari `localStorage`, TTL cache 24 jam, dukungan opsional `CONFIG.IDX_HOLIDAYS_API_URL`, serta fallback otomatis ke snapshot lokal offline-safe bebas CORS).
 * **Status & Countdown Akurat (`shared/js/utils.js`):** `getIdxMarketStatus()` menampilkan status **`IDX Libur`** saat hari libur nasional/cuti bersama, dan `getIdxSessionScheduleInfo()` menghitung mundur ke hari bursa berikutnya melewati akhir pekan & libur beruntun (termasuk `2027-01-01`).
-* **Penyelarasan Versi `1.5.6`:** Menyelaraskan teks versi fallback di `package.json`, seluruh HTML `user`/`admin`, `screener.js`, `disclaimer.js`, `tour.js`, `sw.js` (`dti-shell-v1.5.6`), serta dokumentasi.
+* **Penyelarasan Versi `1.5.6`:** Menyelaraskan teks versi fallback di `package.json`, seluruh HTML `user`/`admin`, `screener.js`, `disclaimer.js`, `tour.js`, `sw.js` (`dti-shell-v1.5.6-r4`), serta dokumentasi.
 
 ## Ringkasan v1.4.0 (Stock Screener Teknikal IDX)
 * **Halaman Baru `./screener` (`user/` & `admin/`):** Menambahkan modul `screener.html`, `css/screener.css`, `js/idx-universe.js`, `js/technicals.js`, `js/screener-firebase.js`, dan `js/screener.js` dengan timeframe `15m`, `1H`, `1D`, dan `1W`.
 * **Alur Data Firestore:** Admin memindai batch emiten (LQ45 / IDX80 / Custom) lalu menyimpan snapshot ke koleksi `screener_snapshot`; User membaca secara *real-time* (*read-only*).
 * **Navigasi & PWA:** Tombol **Screener** (`./screener`) tersedia di header seluruh halaman utama beserta shortcut PWA **`Stock Screener IDX`** di `manifest.webmanifest`.
 * **Stabilitas & Keamanan:** Perbaikan validasi numerik `calcFisherSeries` & `isLastBarFinal`, validasi rentang `period1`/`period2` & reset loader chart di `api.js`, timeout/retry/validasi JSON di `yahoo-proxy.js`, pembersihan overlay chart saat reset, serta sanitasi injeksi formula pada ekspor CSV screener.
+
+## Pembaruan Interaksi Chart Screener & GitHub Ready (`r4`)
+* **Interaksi Chart (`shared/js/screener-chart-ux.js`):** Geser bebas vertikal/horizontal, deteksi drag & double-click sumbu harga kanan, menu klik-kanan (`Reset chart view`, `Copy price`, toggle `Auto-scale harga`, `Muat ulang chart`), tombol pill **Reset view**, pintasan `Alt+R`, guard kursor `is-panning` (cek `e.buttons` & `window.blur`), serta penguncian interaksi saat overlay `#scChartState` aktif.
+* **Styling & Cache (`shared/css/screener.css`, `shared/sw.js`):** Fallback warna solid `var(--bg-card)` sebelum `color-mix(...)` pada pill reset, `max-height`/`overflow-y` pada menu konteks untuk layar pendek, dan bump `CACHE_NAME` ke `dti-shell-v1.5.6-r4`.
+* **GitHub Ready (`.gitignore`, `.github/workflows/`):** Menambahkan `_site/` ke `.gitignore`; workflow `pages.yml` otomatis membangun `dist/user` ke `/` dan `dist/admin` ke `/admin/` lengkap dengan `.nojekyll`, sementara `hitat-tests.yml` memvalidasi sintaks Python/Bash/Node.js.
 
 ## Checklist Deploy Wajib
 1. **Build Frontend**

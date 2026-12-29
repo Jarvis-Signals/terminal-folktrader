@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dti-shell-v1.5.6-r2';
+const CACHE_NAME = 'dti-shell-v1.5.6-r4';
 
 const CORE_ASSETS = [
   './',
@@ -29,6 +29,7 @@ const CORE_ASSETS = [
   './js/idx-holidays.js',
   './js/technicals.js',
   './js/screener-firebase.js',
+  './js/screener-chart-ux.js',
   './js/screener.js'
 ];
 
