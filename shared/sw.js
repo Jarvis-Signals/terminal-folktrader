@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dti-shell-v1.5.6-r6';
+const CACHE_NAME = 'dti-shell-v1.5.6-r5';
 
 const CORE_ASSETS = [
   './',
@@ -24,7 +24,6 @@ const CORE_ASSETS = [
   './js/calculator.js',
   './js/mapping-idea-firebase.js',
   './js/mapping-idea.js',
-  './js/crypto-logo.js',
   './js/idea-updates.js',
   './js/idx-universe.js',
   './js/idx-holidays.js',
@@ -173,7 +172,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
 
-  // Abaikan domain eksternal (Yahoo Finance proxy, jsDelivr, Google Sheets, Fonts, logo emiten/LogoKit)
+  // Abaikan domain eksternal (Yahoo Finance proxy, jsDelivr, Google Sheets, Fonts, logo emiten)
   // Cache sinyal & harga offline ditangani di localStorage oleh js/app.js
   if (url.origin !== self.location.origin) return;
 

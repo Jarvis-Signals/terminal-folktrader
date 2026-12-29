@@ -32,13 +32,6 @@ import {
   deleteGlobalIdea
 } from './mapping-idea-firebase.js';
 import { mountIdeaUpdates, unmountIdeaUpdates, createImagePicker, saveGallery, clipboardImages } from './idea-updates.js';
-import {
-  resolveCryptoLogoSymbol,
-  buildCryptoLogoUrl,
-  buildCryptoLogoAlt,
-  getCryptoBadgeStyle,
-  bindCryptoLogoPreview
-} from './crypto-logo.js';
 
 const THEME_KEY = 'dti_theme';
 const BOOKMARKS_KEY = 'dti_mi_bookmarks';
@@ -290,7 +283,6 @@ const dom = {
   titleInput: document.getElementById('miTitleInput'),
   categoryInput: document.getElementById('miCategoryInput'),
   tickerInput: document.getElementById('miTickerInput'),
-  cryptoLogoPreview: document.getElementById('miCryptoLogoPreview'),
   biasInput: document.getElementById('miBiasInput'),
   entryInput: document.getElementById('miEntryInput'),
   tpInput: document.getElementById('miTpInput'),
@@ -625,22 +617,6 @@ function getTickerBadgeSpec(item) {
       imgSrc: stockbitUrl
     };
   }
-  if (cat === 'Crypto') {
-    const cryptoSym = resolveCryptoLogoSymbol(item);
-    const style = getCryptoBadgeStyle(cryptoSym, cleanAlpha);
-    const imgSrc = cryptoSym
-      ? buildCryptoLogoUrl(cryptoSym, {
-          baseUrl: CONFIG.LOGOKIT_CRYPTO_BASE_URL,
-          token: CONFIG.LOGOKIT_TOKEN
-        })
-      : '';
-    return {
-      cls: style.cls,
-      text: style.text,
-      imgSrc,
-      alt: cryptoSym && imgSrc ? buildCryptoLogoAlt(cryptoSym) : ''
-    };
-  }
   if (/^(XAU|GOLD|EMAS)/.test(cleanAlpha)) {
     return { cls: 'is-gold', text: 'Au', imgSrc: '' };
   }
@@ -674,7 +650,7 @@ function renderSymbolBadgeHtml(item, sizeClass = '') {
   const cls = ['mi-symbol-badge', spec.cls, sizeClass].filter(Boolean).join(' ');
   const label = escapeHtml(item?.ticker || item?.category || 'MI');
   if (spec.imgSrc) {
-    return `<span class="${cls}" title="${label}"><img src="${escapeHtml(spec.imgSrc)}" alt="${escapeHtml(spec.alt || '')}" loading="lazy" decoding="async" referrerpolicy="strict-origin-when-cross-origin" data-fallback-text="${escapeHtml(spec.text)}" /></span>`;
+    return `<span class="${cls}" title="${label}"><img src="${escapeHtml(spec.imgSrc)}" alt="" loading="lazy" data-fallback-text="${escapeHtml(spec.text)}" /></span>`;
   }
   return `<span class="${cls}" title="${label}" aria-hidden="true">${escapeHtml(spec.text)}</span>`;
 }
@@ -1389,17 +1365,6 @@ const composerExtras = createImagePicker({
   onBusyChange: syncPublishBtn
 });
 
-const cryptoLogoPreview = bindCryptoLogoPreview({
-  tickerInput: dom.tickerInput,
-  categoryInput: dom.categoryInput,
-  yahooSymbolInput: dom.yahooSymbolInput,
-  previewEl: dom.cryptoLogoPreview,
-  baseUrl: CONFIG.LOGOKIT_CRYPTO_BASE_URL,
-  token: CONFIG.LOGOKIT_TOKEN,
-  debounceMs: 350,
-  minLength: 2
-});
-
 function openComposer(item = null) {
   newComposerSession();
   if (!isAdminMode || !dom.composerModal) return;
@@ -1441,7 +1406,6 @@ function openComposer(item = null) {
   }
   syncComposerStatusUI();
   syncComposerAutoTrackUI({ refreshHint: true });
-  cryptoLogoPreview.sync({ immediate: true });
   if (dom.descInput) dom.descInput.value = item?.description || '';
   const levelsDetails = dom.composerModal.querySelector('.mi-levels-details');
   if (levelsDetails) {
@@ -1460,7 +1424,6 @@ function openComposer(item = null) {
 
 function closeComposer() {
   newComposerSession();
-  cryptoLogoPreview.reset();
   if (!dom.composerModal) return;
   state.editingId = null;
   dom.composerModal.classList.remove('open');
@@ -3125,14 +3088,12 @@ function bindEvents() {
   dom.biasInput?.addEventListener('change', () => syncComposerAutoTrackUI({ refreshHint: true }));
   dom.categoryInput?.addEventListener('change', () => syncComposerAutoTrackUI({ refreshHint: true }));
   dom.tickerInput?.addEventListener('input', () => syncComposerAutoTrackUI({ refreshHint: true }));
-  dom.composerForm?.addEventListener('reset', () => cryptoLogoPreview.reset());
   dom.autoTrackInput?.addEventListener('change', () => {
     if (dom.autoTrackInput.checked && dom.yahooSymbolInput && !dom.yahooSymbolInput.value.trim()) {
       const s = suggestYahooSymbol(dom.categoryInput?.value || 'Crypto', dom.tickerInput?.value || '');
       if (s.symbol) dom.yahooSymbolInput.value = s.symbol;
     }
     syncComposerAutoTrackUI({ refreshHint: true });
-    cryptoLogoPreview.sync({ immediate: true });
   });
   dom.suggestYahooBtn?.addEventListener('click', () => {
     const s = suggestYahooSymbol(dom.categoryInput?.value || 'Crypto', dom.tickerInput?.value || '');
@@ -3143,7 +3104,6 @@ function bindEvents() {
       showToast(s.hint || 'Tidak ada saran otomatis untuk ticker ini.', 3400);
     }
     syncComposerAutoTrackUI({ refreshHint: true });
-    cryptoLogoPreview.sync({ immediate: true });
   });
 
   // Panel Auto-Cek global & banner alert list

@@ -643,12 +643,6 @@
 .mi-symbol-badge.is-sol { background: linear-gradient(135deg, #2dd4bf, #7c3aed); }
 .mi-symbol-badge.is-fx { background: linear-gradient(135deg, #38bdf8, #0369a1); }
 .mi-symbol-badge.is-idx { background: linear-gradient(135deg, #6366f1, #3730a3); }
-.mi-symbol-badge--lg {
-  width: 38px;
-  height: 38px;
-  font-size: 0.85rem;
-}
-.mi-symbol-badge.is-crypto { background: linear-gradient(135deg, #6366f1, #0ea5e9); }
 
 /* Strategy / Bias Arrow Icon (ideaStrategyIcon-C2druBYh) */
 .mi-strategy-pill {
@@ -3137,92 +3131,4 @@
   .mi-iu-form-foot .mi-publish-btn {
     width: 100%;
   }
-}
-
-/* Real-time Crypto Logo Preview (LogoKit) in Composer */
-.mi-logo-preview {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 8px;
-  padding: 9px 12px;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: var(--bg-card-inner);
-  transition: border-color 0.2s ease, background-color 0.2s ease;
-}
-
-.mi-logo-preview[hidden] {
-  display: none;
-}
-
-.mi-logo-preview__fallback {
-  line-height: 1;
-  user-select: none;
-}
-
-.mi-logo-preview__meta {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.mi-logo-preview__title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 0.8rem;
-  line-height: 1.25;
-  color: var(--text-main);
-}
-
-.mi-logo-preview__badge {
-  font-size: 0.65rem;
-  font-weight: 700;
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: var(--bg-hover);
-  color: var(--text-muted);
-  white-space: nowrap;
-}
-
-.mi-logo-preview__badge:empty {
-  display: none;
-}
-
-.mi-logo-preview__status {
-  margin: 0;
-  font-size: 0.72rem;
-  line-height: 1.3;
-  color: var(--text-muted);
-}
-
-.mi-logo-preview[data-state="loading"] [data-role="slot"] {
-  animation: mi-logo-pulse 1.1s ease-in-out infinite;
-}
-
-.mi-logo-preview[data-state="loaded"] {
-  border-color: var(--success);
-  background: var(--success-soft);
-}
-
-.mi-logo-preview[data-state="loaded"] .mi-logo-preview__badge {
-  background: var(--success-soft);
-  color: var(--success);
-}
-
-.mi-logo-preview[data-state="error"] {
-  border-color: var(--warning);
-  background: var(--warning-soft);
-}
-
-.mi-logo-preview[data-state="error"] .mi-logo-preview__badge {
-  background: var(--warning-soft);
-  color: var(--warning);
-}
-
-@keyframes mi-logo-pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.45; }
 }
