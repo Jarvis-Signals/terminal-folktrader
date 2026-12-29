@@ -765,7 +765,7 @@ describe('fetchRefinedHitAt - pendingCandle, exhausted, & error jaringan', { con
     );
   });
 
-  it('belum menandai exhausted saat umur 1-7 hari walau seluruh tier 200 tanpa breach', async () => {
+  it('menandai exhausted = true saat umur 1-7 hari bila seluruh tier 200 tanpa breach dan tanpa error jaringan', async () => {
     const fallbackMs = ms('2026-12-26T02:00:00Z');
 
     await withMockFetch(
@@ -784,7 +784,7 @@ describe('fetchRefinedHitAt - pendingCandle, exhausted, & error jaringan', { con
         assert.deepEqual(res, {
           upgraded: false,
           pendingCandle: false,
-          exhausted: false,
+          exhausted: true,
           hitAt: fallbackMs,
           hitAtSource: 'candle_1d'
         });

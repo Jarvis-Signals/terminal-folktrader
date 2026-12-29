@@ -1411,11 +1411,41 @@ function toggleBookmark(ideaId) {
   renderView();
 }
 
-async function copyText(text, successMsg) {
+function fallbackCopyText(text) {
+  let ta = null;
   try {
-    await navigator.clipboard.writeText(text);
-    showToast(successMsg);
+    ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.top = '-9999px';
+    ta.style.left = '-9999px';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    ta.setSelectionRange(0, text.length);
+    return Boolean(document.execCommand('copy'));
   } catch {
+    return false;
+  } finally {
+    if (ta && ta.parentNode) ta.parentNode.removeChild(ta);
+  }
+}
+
+async function copyText(text, successMsg, duration = 2500) {
+  if (!text) return;
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(text);
+      showToast(successMsg, duration);
+      return;
+    }
+  } catch {
+    // Fallback ke execCommand
+  }
+  if (fallbackCopyText(text)) {
+    showToast(successMsg, duration);
+  } else {
     showToast(text, 3400);
   }
 }

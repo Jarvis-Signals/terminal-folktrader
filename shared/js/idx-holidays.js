@@ -49,7 +49,7 @@ export function hydrateIdxHolidaysFromStorage() {
   let loaded = 0;
   for (const [yr, entry] of Object.entries(cache)) {
     const yearNum = Number(yr);
-    if (!Number.isInteger(yearNum) || !Array.isArray(entry?.data?.holidays)) continue;
+    if (!Number.isInteger(yearNum) || !Array.isArray(entry?.data?.holidays) || entry.data.holidays.length === 0) continue;
     registerIdxHolidaysYear(yearNum, entry.data.holidays, entry.source || 'cache');
     loaded += 1;
   }
@@ -73,7 +73,10 @@ export async function ensureIdxHolidaysLoaded({
       if (!Number.isInteger(yr)) return;
       const key = String(yr);
       const cached = cache[key];
-      const isFresh = cached?.data?.holidays && now - Number(cached.fetchedAt || 0) < CACHE_TTL_MS;
+      const isFresh =
+        Array.isArray(cached?.data?.holidays) &&
+        cached.data.holidays.length > 0 &&
+        now - Number(cached.fetchedAt || 0) < CACHE_TTL_MS;
       if (isFresh) {
         registerIdxHolidaysYear(yr, cached.data.holidays, cached.source || 'cache');
         return;
@@ -83,7 +86,13 @@ export async function ensureIdxHolidaysLoaded({
       if (remoteUrlTemplate && typeof remoteUrlTemplate === 'string') {
         const remoteUrl = remoteUrlTemplate.trim().replace(/\{year\}/g, key);
         if (/^https?:\/\//i.test(remoteUrl)) {
-          sources.push({ url: remoteUrl, source: 'tanggalmerah.upset.dev' });
+          let remoteSource = 'remote';
+          try {
+            remoteSource = new URL(remoteUrl).hostname || 'remote';
+          } catch {
+            // Fallback label 'remote' bila URL tidak dapat diparsing
+          }
+          sources.push({ url: remoteUrl, source: remoteSource });
         }
       }
       sources.push({ url: `./data/holidays/${key}.json`, source: 'snapshot-lokal' });
@@ -94,6 +103,7 @@ export async function ensureIdxHolidaysLoaded({
           if (!res || !res.ok) continue;
           const raw = await res.json();
           const normalized = normalizeHolidayPayload(yr, raw);
+          if (normalized.holidays.length === 0) continue;
           registerIdxHolidaysYear(yr, normalized.holidays, src.source);
           cache[key] = { fetchedAt: now, source: src.source, data: normalized };
           updated = true;

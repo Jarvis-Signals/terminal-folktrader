@@ -2,6 +2,7 @@
 // Data: global_ideas/{ideaId}/updates/{autoId}
 //   { kind: 'gallery' | 'update', note, imageDataUrl, createdAtMs, idx, groupId }
 import { ensureFirestore, getGlobalIdeasCollectionName } from './mapping-idea-firebase.js';
+import { showConfirmDialog } from './confirm-dialog.js';
 
 const MAX_IMAGES = 6; // per sekali simpan (batch Firestore maks 10 MiB)
 let active = { key: '', box: null, gallery: null, stop: null, resetPicker: null };
@@ -309,8 +310,15 @@ async function build(ctx, ideaId, opts) {
       className: 'mi-action-btn mi-action-btn--danger',
       textContent: label
     });
-    btn.onclick = () => {
-      if (btn.disabled || !confirm(`${label}?`)) return;
+    btn.onclick = async () => {
+      if (btn.disabled) return;
+      const ok = await showConfirmDialog({
+        title: 'Konfirmasi Hapus',
+        message: `${label}?`,
+        confirmText: 'Hapus',
+        danger: true
+      });
+      if (!ok || btn.disabled) return;
       btn.disabled = true; // cegah batch hapus terkirim dua kali
       const batch = sdk.writeBatch(db);
       rows.forEach((r) => batch.delete(r.ref));

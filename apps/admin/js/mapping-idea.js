@@ -6,6 +6,7 @@ import {
 } from './config.js';
 import { isYahooProxyConfigured, fetchYahooChart } from './api.js';
 import { initDisclaimer, isDisclaimerOpen, closeDisclaimerModal } from './disclaimer.js';
+import { showConfirmDialog } from './confirm-dialog.js';
 import { initTour, isTourOpen, closeTour } from './tour.js';
 import { initPWA } from './pwa.js';
 import {
@@ -1978,7 +1979,13 @@ function syncComposerAutoTrackUI({ refreshHint = true } = {}) {
 
 async function handleDeleteIdea(item, { closeDetail = false } = {}) {
   if (!item || !isAdminAuthed()) return;
-  if (!window.confirm(`Hapus ide "${item.title}"?`)) return;
+  const okDelete = await showConfirmDialog({
+    title: 'Hapus Ide',
+    message: `Hapus ide "${item.title}"?`,
+    confirmText: 'Hapus',
+    danger: true
+  });
+  if (!okDelete) return;
   try {
     await deleteGlobalIdea(item.id);
     showToast('Ide dihapus.');
@@ -2692,11 +2699,41 @@ function toggleBookmark(ideaId) {
   renderView();
 }
 
-async function copyText(text, successMsg, duration = 2500) {
+function fallbackCopyText(text) {
+  let ta = null;
   try {
-    await navigator.clipboard.writeText(text);
-    showToast(successMsg, duration);
+    ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.top = '-9999px';
+    ta.style.left = '-9999px';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    ta.setSelectionRange(0, text.length);
+    return Boolean(document.execCommand('copy'));
   } catch {
+    return false;
+  } finally {
+    if (ta && ta.parentNode) ta.parentNode.removeChild(ta);
+  }
+}
+
+async function copyText(text, successMsg, duration = 2500) {
+  if (!text) return;
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(text);
+      showToast(successMsg, duration);
+      return;
+    }
+  } catch {
+    // Fallback ke execCommand
+  }
+  if (fallbackCopyText(text)) {
+    showToast(successMsg, duration);
+  } else {
     showToast(text, 3400);
   }
 }

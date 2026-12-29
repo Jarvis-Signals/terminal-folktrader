@@ -42,7 +42,7 @@ function jsonResponse(body, status = 200, cacheSeconds = 0) {
   });
 }
 
-const UPSTREAM_TIMEOUT_MS = 10000;
+const UPSTREAM_TIMEOUT_MS = 6000;
 
 async function fetchWithTimeout(url, options = {}, timeoutMs = UPSTREAM_TIMEOUT_MS) {
   const controller = new AbortController();
@@ -69,7 +69,10 @@ async function fetchFromYahoo(pathAndQuery) {
           'Accept': 'application/json, text/plain, */*',
           'Accept-Language': 'en-US,en;q=0.9'
         },
-        cf: { cacheTtl: 30, cacheEverything: true }
+        cf: {
+          cacheEverything: true,
+          cacheTtlByStatus: { '200-299': 30, '400-599': -1 }
+        }
       });
     } catch (err) {
       lastError = err;
@@ -106,7 +109,10 @@ async function handleStockbitLogo(codeRaw) {
       'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
       'Accept': 'image/png,image/webp,image/avif,image/*,*/*;q=0.8'
     },
-    cf: { cacheTtl: 86400, cacheEverything: true }
+    cf: {
+      cacheEverything: true,
+      cacheTtlByStatus: { '200-299': 86400, '400-599': -1 }
+    }
   });
 
   if (!res.ok) {
@@ -181,12 +187,28 @@ export default {
       events: 'div,splits'
     });
 
+    const hasPeriod1 = reqUrl.searchParams.has('period1');
+    const hasPeriod2 = reqUrl.searchParams.has('period2');
     const period1 = reqUrl.searchParams.get('period1');
     const period2 = reqUrl.searchParams.get('period2');
-    const p1Num = period1 && /^\d+$/.test(period1) ? Number(period1) : NaN;
-    const p2Num = period2 && /^\d+$/.test(period2) ? Number(period2) : NaN;
 
-    if (Number.isSafeInteger(p1Num) && Number.isSafeInteger(p2Num) && p1Num >= 0 && p2Num > p1Num) {
+    if (hasPeriod1 || hasPeriod2) {
+      const p1Trim = (period1 ?? '').trim();
+      const p2Trim = (period2 ?? '').trim();
+      if (!p1Trim || !p2Trim) {
+        return jsonResponse(
+          { error: 'Both period1 and period2 are required when either is provided' },
+          400
+        );
+      }
+      const p1Num = /^\d+$/.test(p1Trim) ? Number(p1Trim) : NaN;
+      const p2Num = /^\d+$/.test(p2Trim) ? Number(p2Trim) : NaN;
+      if (!Number.isSafeInteger(p1Num) || !Number.isSafeInteger(p2Num) || p1Num < 0 || p2Num <= p1Num) {
+        return jsonResponse(
+          { error: 'Invalid period1/period2: expected non-negative integer epoch seconds with period2 > period1' },
+          400
+        );
+      }
       params.set('period1', String(p1Num));
       params.set('period2', String(p2Num));
     } else {

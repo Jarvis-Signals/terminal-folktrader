@@ -116,7 +116,7 @@ export async function fetchYahooChart(symbol, { range = '1mo', interval = '1d', 
   }
 
   const url = `${getCleanProxyBase()}/?${params.toString()}`;
-  const response = await fetchWithTimeout(url, { cache: 'no-store' }, 12000);
+  const response = await fetchWithTimeout(url, { cache: 'no-store' }, 18000);
 
   if (!response.ok) {
     throw new Error(`Yahoo proxy HTTP ${response.status}`);
@@ -274,7 +274,7 @@ export async function fetchRefinedHitAt({
   return {
     upgraded: false,
     pendingCandle: sawEmptyOrNoBreach && isRecentToday,
-    exhausted: !sawNetworkError && !isRecentToday && ageDays > 7,
+    exhausted: !sawNetworkError && !isRecentToday && sawEmptyOrNoBreach,
     hitAt: currentHitAt,
     hitAtSource: currentHitAtSource
   };

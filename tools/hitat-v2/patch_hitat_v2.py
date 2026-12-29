@@ -32,6 +32,7 @@ from typing import List, Optional, Tuple
 
 
 DEFAULT_ZIP_CANDIDATES = [
+    "terminal-folktrader-v1.5.6-hitat-v2-github-ready.zip",
     "terminal-folktrader-v1.5.6-chart-patched-v2.zip",
     "terminal-folktrader-v1.5.6-patched-v2.zip",
     "terminal-folktrader-v1.5.6.zip",

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-BASE_ZIP="${1:-${ZIP_PATH:-terminal-folktrader-v1.5.6-chart-patched-v2.zip}}"
+BASE_ZIP="${1:-${ZIP_PATH:-terminal-folktrader-v1.5.6-hitat-v2-github-ready.zip}}"
 OUT_ZIP="${2:-}"
 
 if ! command -v python3 >/dev/null 2>&1; then

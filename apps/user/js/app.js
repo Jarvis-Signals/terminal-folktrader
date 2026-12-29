@@ -65,6 +65,7 @@ import {
 } from './api.js';
 import { initPWA } from './pwa.js';
 import { initDisclaimer, isDisclaimerOpen, closeDisclaimerModal } from './disclaimer.js';
+import { showConfirmDialog } from './confirm-dialog.js';
 import { initTour, isTourOpen, closeTour } from './tour.js';
 import {
   isFirebaseBackendActive,
@@ -7336,7 +7337,7 @@ function shouldTryRefineHitAt(rec, item, nowMs = Date.now()) {
 }
 
 async function refineClosedHitTimes() {
-  if (state.demoMode || (typeof isYahooProxyConfigured === 'function' && !isYahooProxyConfigured())) return;
+  if (!isAdminMode || state.demoMode || (typeof isYahooProxyConfigured === 'function' && !isYahooProxyConfigured())) return;
 
   const nowMs = Date.now();
   const candidates = [];
@@ -7605,7 +7606,7 @@ async function refreshData({ notifyArchived = true, notifySheetError = false, fo
     persistQuotesCache();
 
     const didNotifyHit = evaluateAndPersistAll(notifyArchived);
-    void refineClosedHitTimes();
+    if (isAdminMode) void refineClosedHitTimes();
     void maybeBootstrapRecapSheet();
     const offline = !navigator.onLine;
 
@@ -7979,7 +7980,13 @@ function bindEvents() {
       if (!item) return;
       if (canManageLocalUserSignals && item.isUserLocal && !isAdminMode) {
         const tickerLabel = item.Ticker || item.YahooSymbol || 'sinyal';
-        if (!confirm(`Hapus sinyal pribadi ${tickerLabel} dari browser ini?`)) return;
+        const okDeleteLocal = await showConfirmDialog({
+          title: 'Hapus Sinyal Pribadi',
+          message: `Hapus sinyal pribadi ${tickerLabel} dari browser ini?`,
+          confirmText: 'Hapus',
+          danger: true
+        });
+        if (!okDeleteLocal) return;
         const nextLocal = loadUserLocalSignals().filter((c) => c.id !== item.id);
         saveUserLocalSignals(nextLocal);
         const key = getSignalKey(item);
@@ -7999,7 +8006,13 @@ function bindEvents() {
         openFirebaseAdminModal(`Login Admin Firebase diperlukan untuk menghapus sinyal ${tickerLabel}.`, 'err');
         return;
       }
-      if (!confirm(`Hapus sinyal ${tickerLabel} dari dashboard dan ${backendTarget}?`)) return;
+      const okDelete = await showConfirmDialog({
+        title: 'Hapus Sinyal',
+        message: `Hapus sinyal ${tickerLabel} dari dashboard dan ${backendTarget}?`,
+        confirmText: 'Hapus',
+        danger: true
+      });
+      if (!okDelete) return;
 
       if (item.isCustom) {
         const custom = loadCustomSignals().filter((c) => c.id !== item.id);
@@ -8088,10 +8101,19 @@ function bindEvents() {
       const uid = getCurrentFirebaseUser()?.uid || '';
       if (!uid) return;
       try {
-        await navigator.clipboard.writeText(uid);
-        showToast('User UID berhasil disalin');
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          await navigator.clipboard.writeText(uid);
+          showToast('User UID berhasil disalin');
+          return;
+        }
       } catch {
+        // Fallback ke execCommand
+      }
+      if (fallbackCopyText(uid)) {
+        showToast('User UID berhasil disalin');
+      } else {
         setFbAdminLog(`Salin UID manual: ${uid}`, '');
+        showToast('Tidak dapat menyalin otomatis — lihat UID di log panel.');
       }
     });
 
@@ -8144,7 +8166,12 @@ function bindEvents() {
         setFbAdminLog('SHEET_ID kosong di js/config.js.', 'err');
         return;
       }
-      if (!confirm('Impor seluruh baris dari Google Sheets ke koleksi Firestore signals & recap? Dokumen dengan ID sama akan diperbarui.')) return;
+      const okMigrate = await showConfirmDialog({
+        title: 'Migrasi dari Google Sheets',
+        message: 'Impor seluruh baris dari Google Sheets ke koleksi Firestore signals & recap? Dokumen dengan ID sama akan diperbarui.',
+        confirmText: 'Mulai Impor'
+      });
+      if (!okMigrate) return;
       dom.fbMigrateSheetBtn.disabled = true;
       setFbAdminLog('Membaca sinyal dari Google Sheets...', '');
       try {
@@ -8417,12 +8444,15 @@ function bindEvents() {
           setFbAdminLog('Centang konfirmasi Replace Total terlebih dahulu.', 'err');
           return;
         }
-        const okReplace = confirm(
-          `PERINGATAN REPLACE TOTAL!\n\n` +
-          `• Signals baru: ${prev.newCount ?? 0}, update: ${prev.updateCount ?? 0}, HAPUS: ${prev.deleteCount ?? 0}\n` +
-          `• Recap hapus: ${prev.recapDeleteCount ?? 0}\n\n` +
-          `Dokumen yang tidak ada di "${pending.fileName}" akan dihapus permanen. Lanjutkan?`
-        );
+        const okReplace = await showConfirmDialog({
+          title: 'Peringatan Replace Total',
+          message:
+            `• Signals baru: ${prev.newCount ?? 0}, update: ${prev.updateCount ?? 0}, HAPUS: ${prev.deleteCount ?? 0}\n` +
+            `• Recap hapus: ${prev.recapDeleteCount ?? 0}\n\n` +
+            `Dokumen yang tidak ada di "${pending.fileName}" akan dihapus permanen. Lanjutkan?`,
+          confirmText: 'Ya, Replace Total',
+          danger: true
+        });
         if (!okReplace) return;
       }
 

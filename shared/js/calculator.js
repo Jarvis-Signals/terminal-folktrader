@@ -589,23 +589,34 @@
   async function copyText(text, successMsg = 'Ringkasan disalin ke clipboard') {
     if (!text) return;
     try {
-      await navigator.clipboard.writeText(text);
-      showToast(successMsg);
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(text);
+        showToast(successMsg);
+        return;
+      }
     } catch {
-      const ta = document.createElement('textarea');
+      // Fallback ke execCommand
+    }
+    let ta = null;
+    let copied = false;
+    try {
+      ta = document.createElement('textarea');
       ta.value = text;
+      ta.setAttribute('readonly', '');
       ta.style.position = 'fixed';
+      ta.style.top = '-9999px';
+      ta.style.left = '-9999px';
       ta.style.opacity = '0';
       document.body.appendChild(ta);
       ta.select();
-      try {
-        document.execCommand('copy');
-        showToast(successMsg);
-      } catch {
-        showToast('Gagal menyalin teks');
-      }
-      ta.remove();
+      ta.setSelectionRange(0, text.length);
+      copied = Boolean(document.execCommand('copy'));
+    } catch {
+      copied = false;
+    } finally {
+      if (ta && ta.parentNode) ta.parentNode.removeChild(ta);
     }
+    showToast(copied ? successMsg : 'Gagal menyalin teks');
   }
 
   function setHeroTone(boxId, tone) {

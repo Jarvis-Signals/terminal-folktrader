@@ -2152,11 +2152,34 @@ function bindAdminEvents() {
     const uid = String(state.user?.uid || '');
     if (!uid) return;
     try {
-      await navigator.clipboard.writeText(uid);
-      showToast('UID Admin disalin.');
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(uid);
+        showToast('UID Admin disalin.');
+        return;
+      }
     } catch {
-      showToast('Tidak dapat menyalin UID.');
+      // Fallback ke execCommand
     }
+    let ta = null;
+    let copied = false;
+    try {
+      ta = document.createElement('textarea');
+      ta.value = uid;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.top = '-9999px';
+      ta.style.left = '-9999px';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      ta.setSelectionRange(0, uid.length);
+      copied = Boolean(document.execCommand('copy'));
+    } catch {
+      copied = false;
+    } finally {
+      if (ta && ta.parentNode) ta.parentNode.removeChild(ta);
+    }
+    showToast(copied ? 'UID Admin disalin.' : `Tidak dapat menyalin otomatis. UID: ${uid}`);
   });
 
   dom.authLogoutBtn?.addEventListener('click', async () => {

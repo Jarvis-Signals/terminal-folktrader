@@ -185,8 +185,8 @@ function canRefineHitAt(prevSrc, nextSrc, prevMs, nextMs) {
   if (!Number.isFinite(nextMs) || nextMs <= 0) return false;
   const p = String(prevSrc || '').trim().toLowerCase() || 'unknown';
   const n = String(nextSrc || '').trim().toLowerCase() || 'unknown';
-  const pRank = HIT_AT_RANK[p] ?? 0;
-  const nRank = HIT_AT_RANK[n] ?? 0;
+  const pRank = Object.prototype.hasOwnProperty.call(HIT_AT_RANK, p) ? HIT_AT_RANK[p] : 0;
+  const nRank = Object.prototype.hasOwnProperty.call(HIT_AT_RANK, n) ? HIT_AT_RANK[n] : 0;
   if (pRank >= HIT_AT_RANK.manual) return false;
   if (!Number.isFinite(prevMs) || prevMs <= 0) return true;
   if (n === 'quote' && p.startsWith('candle_')) return false;
@@ -896,7 +896,7 @@ export async function postFirestoreAction(payload) {
             opts: { merge: true }
           });
         }
-        if (isClosedStatus(nextStatus)) {
+        if (!alreadyClosedSame && isClosedStatus(nextStatus)) {
           ops.push({
             type: 'set',
             ref: fs.doc(db, recapCol, docId),

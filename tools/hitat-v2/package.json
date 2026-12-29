@@ -8,8 +8,8 @@
     "node": ">=18.18.0"
   },
   "scripts": {
-    "patch:dry-run": "python3 patch_hitat_v2.py --dry-run --check-syntax",
-    "patch:apply": "python3 patch_hitat_v2.py --out terminal-folktrader-v1.5.6-hitat-v2.zip --check-syntax",
+    "patch:dry-run": "python3 patch_hitat_v2.py --zip terminal-folktrader-v1.5.6-hitat-v2-github-ready.zip --dry-run --check-syntax",
+    "patch:apply": "python3 patch_hitat_v2.py --zip terminal-folktrader-v1.5.6-hitat-v2-github-ready.zip --out terminal-folktrader-v1.5.6-hitat-v2-patched.zip --check-syntax",
     "test": "node --test test_hitat_v2.mjs test_hitat_fetch_v2.mjs test_hitat_firebase_v2.mjs",
     "test:utils": "node --test test_hitat_v2.mjs",
     "test:fetch": "node --test test_hitat_fetch_v2.mjs",
