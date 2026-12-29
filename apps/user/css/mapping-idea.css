@@ -2143,20 +2143,3 @@
   white-space: pre-wrap;
   word-break: break-word;
 }
-
-/* Warna Teks Trading ([color=bullish|bearish|netral]...[/color]) */
-:root {
-  --mi-tc-bull: #00c875;
-  --mi-tc-bear: #f87171;
-  --mi-tc-neut: #f59e0b;
-}
-
-[data-theme="light"] {
-  --mi-tc-bull: #047857;
-  --mi-tc-bear: #b91c1c;
-  --mi-tc-neut: #b45309;
-}
-
-.mi-tc--bull { color: var(--mi-tc-bull); }
-.mi-tc--bear { color: var(--mi-tc-bear); }
-.mi-tc--neut { color: var(--mi-tc-neut); }

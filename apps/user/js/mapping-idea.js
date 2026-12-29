@@ -14,12 +14,6 @@ import {
   subscribeGlobalIdeas
 } from './mapping-idea-firebase.js';
 import { mountIdeaUpdates, unmountIdeaUpdates } from './idea-updates.js';
-import {
-  stripColorTags,
-  tokenizeColorLines,
-  stripColorSentinels,
-  restoreColorTokens
-} from './text-color.js';
 
 const THEME_KEY = 'dti_theme';
 const BOOKMARKS_KEY = 'dti_mi_bookmarks';
@@ -578,7 +572,7 @@ function renderChartPlaceholderHtml(item, extraClass = '') {
 // Markdown Excerpt & Rich Article Renderer (Anti-XSS)
 // ========================================================
 function toPlainExcerpt(raw) {
-  let s = stripColorTags(String(raw || ''), { ignoreInlineCode: true });
+  let s = String(raw || '');
   // Hapus tautan markdown, sisakan label
   s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '$1');
   // Hapus sintaks markdown umum
@@ -594,14 +588,7 @@ function toPlainExcerpt(raw) {
 }
 
 function renderRichMarkdown(raw) {
-  const escaped = escapeHtml(String(raw || '')).replace(/[\u0000\u0001]/g, '');
-
-  const stripLeadingPrefix = (str, prefixRe) => {
-    const leadMatch = str.match(/^(?:\u0001C(?:bull|bear|neut)\u0001)+/);
-    const lead = leadMatch ? leadMatch[0] : '';
-    const rest = str.slice(lead.length);
-    return prefixRe.test(rest) ? `${lead}${rest.replace(prefixRe, '')}` : str;
-  };
+  const escaped = escapeHtml(String(raw || ''));
 
   const formatInline = (line) => {
     const tokens = [];
@@ -623,8 +610,8 @@ function renderRichMarkdown(raw) {
     // Amankan inline code
     out = out.replace(/`([^`]+)`/g, (_m, code) => stash(`<code>${code}</code>`));
 
-    // Auto-link URL polos (hanya http/https; jangan telan sentinel kontrol)
-    out = out.replace(/https?:\/\/[^\s<)\u0000\u0001]+/g, (url) => {
+    // Auto-link URL polos (hanya http/https)
+    out = out.replace(/https?:\/\/[^\s<)]+/g, (url) => {
       const safe = safeHref(url);
       if (!safe) return url;
       const cleanLabel = url.length > 48 ? `${url.slice(0, 45)}…` : url;
@@ -635,13 +622,12 @@ function renderRichMarkdown(raw) {
     out = out.replace(/~~([^~]+)~~/g, '<del>$1</del>');
     out = out.replace(/(^|[^*])\*([^*]+)\*(?!\*)/g, '$1<em>$2</em>');
     // Cashtag highlight ($XAUUSD, $BBCA)
-    out = out.replace(/(^|[\s(\u0001])\$([A-Z]{2,10}(?:\/[A-Z]{2,5})?)\b/g, '$1<span class="mi-cashtag">$$$2</span>');
+    out = out.replace(/(^|[\s(])\$([A-Z]{2,10}(?:\/[A-Z]{2,5})?)\b/g, '$1<span class="mi-cashtag">$$$2</span>');
 
-    out = out.replace(/\u0000T(\d+)\u0000/g, (_m, idx) => tokens[Number(idx)] || '');
-    return restoreColorTokens(out);
+    return out.replace(/\u0000T(\d+)\u0000/g, (_m, idx) => tokens[Number(idx)] || '');
   };
 
-  const lines = tokenizeColorLines(escaped);
+  const lines = escaped.split(/\r?\n/);
   let html = '';
   let listMode = null;
 
@@ -654,35 +640,34 @@ function renderRichMarkdown(raw) {
 
   for (const line of lines) {
     const trimmed = line.trim();
-    const plainTrimmed = stripColorSentinels(trimmed).trim();
-    if (!plainTrimmed) {
+    if (!trimmed) {
       closeList();
       continue;
     }
-    if (plainTrimmed.startsWith('&gt; ')) {
+    if (trimmed.startsWith('&gt; ')) {
       closeList();
-      html += `<blockquote>${formatInline(stripLeadingPrefix(trimmed, /^&gt;\s+/))}</blockquote>`;
-    } else if (/^[-*]\s+/.test(plainTrimmed)) {
+      html += `<blockquote>${formatInline(trimmed.slice(5))}</blockquote>`;
+    } else if (/^[-*]\s+/.test(trimmed)) {
       if (listMode !== 'ul') {
         closeList();
         html += '<ul>';
         listMode = 'ul';
       }
-      html += `<li>${formatInline(stripLeadingPrefix(trimmed, /^[-*]\s+/))}</li>`;
-    } else if (/^\d+\.\s+/.test(plainTrimmed)) {
+      html += `<li>${formatInline(trimmed.replace(/^[-*]\s+/, ''))}</li>`;
+    } else if (/^\d+\.\s+/.test(trimmed)) {
       if (listMode !== 'ol') {
         closeList();
         html += '<ol>';
         listMode = 'ol';
       }
-      html += `<li>${formatInline(stripLeadingPrefix(trimmed, /^\d+\.\s+/))}</li>`;
+      html += `<li>${formatInline(trimmed.replace(/^\d+\.\s+/, ''))}</li>`;
     } else {
       closeList();
-      if (/^(?:TP\s*\d*|Take\s*Profit(?:\s*\d+)?)\s*[:\-]\s*/i.test(plainTrimmed)) {
+      if (/^(?:TP\s*\d*|Take\s*Profit(?:\s*\d+)?)\s*[:\-]\s*/i.test(trimmed)) {
         html += `<p class="mi-desc-level-line is-tp">${formatInline(trimmed)}</p>`;
-      } else if (/^(?:SL|Stop\s*Loss)\s*[:\-]\s*/i.test(plainTrimmed)) {
+      } else if (/^(?:SL|Stop\s*Loss)\s*[:\-]\s*/i.test(trimmed)) {
         html += `<p class="mi-desc-level-line is-sl">${formatInline(trimmed)}</p>`;
-      } else if (/^(?:Entry|Area\s*Entry|Buy\s*\d*|Sell\s*\d*)\s*[:\-]\s*/i.test(plainTrimmed)) {
+      } else if (/^(?:Entry|Area\s*Entry|Buy\s*\d*|Sell\s*\d*)\s*[:\-]\s*/i.test(trimmed)) {
         html += `<p class="mi-desc-level-line">${formatInline(trimmed)}</p>`;
       } else {
         html += `<p>${formatInline(trimmed)}</p>`;
@@ -762,7 +747,7 @@ function getFilteredIdeas() {
     if (state.status !== 'All' && itemStatus !== state.status) return false;
     if (state.bias !== 'All' && item.bias !== state.bias) return false;
     if (q) {
-      const hay = `${item.title} ${item.ticker} ${item.category} ${item.bias} ${itemStatus} ${item.outcomeNote || ''} ${stripColorTags(item.description, { ignoreInlineCode: true })}`.toLowerCase();
+      const hay = `${item.title} ${item.ticker} ${item.category} ${item.bias} ${itemStatus} ${item.outcomeNote || ''} ${item.description}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;

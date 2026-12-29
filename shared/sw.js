@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dti-shell-v1.5.6-r6';
+const CACHE_NAME = 'dti-shell-v1.5.6-r5';
 
 const CORE_ASSETS = [
   './',
@@ -24,7 +24,6 @@ const CORE_ASSETS = [
   './js/calculator.js',
   './js/mapping-idea-firebase.js',
   './js/mapping-idea.js',
-  './js/text-color.js',
   './js/idea-updates.js',
   './js/idx-universe.js',
   './js/idx-holidays.js',
