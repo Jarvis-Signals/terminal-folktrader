@@ -1,4 +1,4 @@
-# Daily Trading Ideas — Folk Trader (v1.4.0)
+# Daily Trading Ideas — Folk Trader (v1.5.6)
 
 Dashboard & Stock Screener Teknikal IDX untuk **User** (publik, *read-only*) dan **Admin** (manajemen sinyal, Mapping Idea, dan snapshot Screener via Cloud Firestore).
 

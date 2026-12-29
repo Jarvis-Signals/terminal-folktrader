@@ -3,6 +3,7 @@ import { isYahooProxyConfigured, fetchYahooChart, ensureLightweightCharts } from
 import { initDisclaimer, isDisclaimerOpen, closeDisclaimerModal } from './disclaimer.js';
 import { initTour, isTourOpen, closeTour } from './tour.js';
 import { initPWA } from './pwa.js';
+import { hydrateIdxHolidaysFromStorage, ensureIdxHolidaysLoaded } from './idx-holidays.js';
 import {
   escapeHtml,
   formatPrice,
@@ -181,7 +182,7 @@ function setStatus(msg) {
 }
 
 function applyAppVersion() {
-  const label = `v${String(CONFIG.APP_VERSION || '1.4.0').replace(/^v/i, '')}`;
+  const label = `v${String(CONFIG.APP_VERSION || '1.5.6').replace(/^v/i, '')}`;
   document.querySelectorAll('[data-app-version]').forEach((el) => {
     el.textContent = label;
   });
@@ -1573,7 +1574,12 @@ async function init() {
   initTheme();
   applyAppVersion();
 
+  hydrateIdxHolidaysFromStorage();
   updateMarketNotice();
+  void ensureIdxHolidaysLoaded({
+    remoteUrlTemplate: CONFIG.IDX_HOLIDAYS_API_URL || '',
+    onUpdate: () => updateMarketNotice()
+  });
   syncSegmentedButtons();
   bindEvents();
   initDisclaimer({ onModalChange: syncModalOpenClass, bindEscape: false });

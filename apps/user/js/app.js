@@ -45,6 +45,7 @@ import {
   priceToString,
   isIdxStockSymbol
 } from './utils.js';
+import { hydrateIdxHolidaysFromStorage, ensureIdxHolidaysLoaded } from './idx-holidays.js';
 import { renderCumulativePerfChart, invalidateIhsgCache, getPerfCalcMode } from './perf-chart.js';
 import {
   isYahooProxyConfigured,
@@ -8903,7 +8904,12 @@ function init() {
       console.warn('Firebase Auth init gagal:', err);
     });
   }
+  hydrateIdxHolidaysFromStorage();
   startLiveClock();
+  void ensureIdxHolidaysLoaded({
+    remoteUrlTemplate: CONFIG.IDX_HOLIDAYS_API_URL || '',
+    onUpdate: () => updateLiveClock(true)
+  });
   syncMarketSocketDot();
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {

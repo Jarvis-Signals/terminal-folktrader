@@ -24,6 +24,7 @@ const CORE_ASSETS = [
   './js/mapping-idea-firebase.js',
   './js/mapping-idea.js',
   './js/idea-updates.js',
+  './js/idx-holidays.js',
   './js/idx-universe.js',
   './js/technicals.js',
   './js/screener-firebase.js',
@@ -35,7 +36,12 @@ const OPTIONAL_ASSETS = [
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',
-  './icons/apple-touch-icon.png'
+  './icons/apple-touch-icon.png',
+  './data/holidays/2023.json',
+  './data/holidays/2024.json',
+  './data/holidays/2025.json',
+  './data/holidays/2026.json',
+  './data/holidays/2027.json'
 ];
 
 function fetchFresh(requestOrUrl, redirect = 'follow') {

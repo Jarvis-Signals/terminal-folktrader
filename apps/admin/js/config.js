@@ -63,6 +63,7 @@ export const CONFIG = {
   CHECK_DAY_HIGH_WHEN_NO_START: true, // Untuk sinyal tanpa StartDate, ikut cek High/Low hari ini
   IDX_MARKET_OPEN_HOUR_WIB: 9,        // Jam buka bursa IDX (WIB) untuk batas awal pembacaan hit entry/TP/SL
   IDX_MARKET_OPEN_MINUTE_WIB: 0,      // Menit buka bursa IDX (WIB)
+  IDX_HOLIDAYS_API_URL: '',           // Opsional: URL JSON libur tahunan remote (mis. 'https://tanggalmerah.upset.dev/{year}.json')
   ENTRY_REQUIRE_BREAK_ONE_TICK: true, // Validasi Entry (Buy 1/2/3): wajib tembus 1 tick di bawah area Entry (fraksi BEI untuk IDX)
   TP_REQUIRE_BREAK_ONE_TICK: true,    // Validasi TP (TP 1/2/3): wajib tembus 1 tick di atas area TP (fraksi BEI untuk IDX)
 
@@ -151,7 +152,8 @@ export const STORAGE_KEYS = {
   activeSort: 'dti_active_sort_yf',
   shareChartIndicators: 'dti_share_chart_indicators',
   disclaimerAck: 'dti_disclaimer_ack_version',
-  tourDone: 'dti_tour_done_v1'
+  tourDone: 'dti_tour_done_v1',
+  holidaysCache: 'dti_idx_holidays_cache_v1'
 };
 
 // Chart candlestick interaktif open-source (Apache-2.0) untuk merender OHLCV Yahoo Finance
