@@ -3,6 +3,7 @@
 //   { kind: 'gallery' | 'update', note, imageDataUrl, createdAtMs, idx, groupId }
 import { ensureFirestore, getGlobalIdeasCollectionName } from './mapping-idea-firebase.js';
 import { showConfirmDialog } from './confirm-dialog.js';
+import { appendColoredText, createColorToolbar } from './text-color.js';
 
 const MAX_IMAGES = 6; // per sekali simpan (batch Firestore maks 10 MiB)
 let active = { key: '', box: null, gallery: null, stop: null, resetPicker: null };
@@ -336,7 +337,11 @@ async function build(ctx, ideaId, opts) {
       el('div', { className: 'mi-tl-head' },
         el('span', { className: 'mi-tl-label is-update', textContent: 'Update' }),
         el('time', { className: 'mi-tl-time', textContent: formatTime(rows[0].createdAtMs) })));
-    if (rows[0].note) body.append(el('p', { className: 'mi-iu-note', textContent: rows[0].note }));
+    if (rows[0].note) {
+      const noteEl = el('p', { className: 'mi-iu-note' });
+      appendColoredText(noteEl, rows[0].note);
+      body.append(noteEl);
+    }
     body.append(...rows.map(picture), remover('Hapus update', rows));
     return el('div', { className: 'mi-tl-item' },
       el('div', { className: 'mi-tl-rail' }, el('span', { className: 'mi-tl-dot is-update' })), body);
@@ -384,9 +389,14 @@ async function build(ctx, ideaId, opts) {
     maxLength: 1000,
     placeholder: 'Catatan update (bisa paste gambar di sini)'
   });
+  const colorBar = createColorToolbar({
+    textarea: note,
+    onLimit: (limit) => toast?.(`Maksimal ${limit.toLocaleString('id-ID')} karakter.`)
+  });
+  const noteBox = el('div', { className: 'mi-editor-box mi-iu-editor' }, colorBar.node, note);
   const save = el('button', { type: 'submit', className: 'mi-publish-btn', textContent: 'Tambah Update' });
   const form = el('form', { className: 'mi-iu-form' },
-    note,
+    noteBox,
     picker.node,
     el('div', { className: 'mi-iu-form-foot' }, save)
   );
@@ -407,6 +417,7 @@ async function build(ctx, ideaId, opts) {
     if (!note.value.trim() && !images.length) return toast?.('Isi catatan atau gambar dulu');
     // Kunci input selama upload, agar ketikan/gambar baru tidak ikut terhapus
     save.disabled = note.readOnly = true;
+    colorBar.setLocked(true);
     picker.setLocked(true);
     try {
       await writeEntries(ideaId, 'update', note.value.trim(), images);
@@ -420,6 +431,7 @@ async function build(ctx, ideaId, opts) {
       toast?.('Gagal menyimpan. Cek rules & login Admin');
     } finally {
       save.disabled = note.readOnly = false;
+      colorBar.setLocked(false);
       picker.setLocked(false);
     }
   };
