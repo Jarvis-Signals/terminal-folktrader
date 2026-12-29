@@ -24,8 +24,8 @@ const CORE_ASSETS = [
   './js/mapping-idea-firebase.js',
   './js/mapping-idea.js',
   './js/idea-updates.js',
-  './js/idx-holidays.js',
   './js/idx-universe.js',
+  './js/idx-holidays.js',
   './js/technicals.js',
   './js/screener-firebase.js',
   './js/screener.js'

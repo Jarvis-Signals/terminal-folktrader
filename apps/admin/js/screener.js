@@ -8,7 +8,6 @@ import { isYahooProxyConfigured, fetchYahooChart, ensureLightweightCharts } from
 import { initDisclaimer, isDisclaimerOpen, closeDisclaimerModal } from './disclaimer.js';
 import { initTour, isTourOpen, closeTour } from './tour.js';
 import { initPWA } from './pwa.js';
-import { hydrateIdxHolidaysFromStorage, ensureIdxHolidaysLoaded } from './idx-holidays.js';
 import {
   escapeHtml,
   formatPrice,
@@ -17,6 +16,7 @@ import {
   buildStockbitLogoUrl,
   getIdxMarketStatus
 } from './utils.js';
+import { hydrateIdxHolidaysFromStorage, ensureIdxHolidaysLoaded } from './idx-holidays.js';
 import {
   DEFAULT_LQ45,
   DEFAULT_IDX80,
@@ -2200,10 +2200,7 @@ async function init() {
   bindAdminEvents();
   hydrateIdxHolidaysFromStorage();
   updateMarketNotice();
-  void ensureIdxHolidaysLoaded({
-    remoteUrlTemplate: CONFIG.IDX_HOLIDAYS_API_URL || '',
-    onUpdate: () => updateMarketNotice()
-  });
+  void ensureIdxHolidaysLoaded({ remoteUrlTemplate: CONFIG.IDX_HOLIDAYS_API_URL, onUpdate: () => updateMarketNotice() });
   syncSegmentedButtons();
   bindEvents();
   initPWA({ showToast, onModalChange: syncModalOpenClass });

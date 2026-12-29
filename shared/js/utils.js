@@ -2398,84 +2398,76 @@ export function formatMonthKeyShortLabel(monthKey) {
 }
 
 const IDX_HOLIDAYS_BY_DATE = new Map();
-const IDX_HOLIDAY_YEARS_LOADED = new Set();
-let idxHolidaySourceLabel = '';
+const IDX_HOLIDAY_LOADED_YEARS = new Set();
+let IDX_HOLIDAY_SOURCE_LABEL = '';
 
-/**
- * Mendaftarkan daftar hari libur nasional / cuti bersama untuk satu tahun.
- */
-export function registerIdxHolidaysYear(year, holidays = [], source = 'snapshot-lokal') {
+function formatYmdFromParts(year, month1, day) {
+  return `${String(year).padStart(4, '0')}-${String(month1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+function getWibYmd(wibDate) {
+  return formatYmdFromParts(wibDate.getUTCFullYear(), wibDate.getUTCMonth() + 1, wibDate.getUTCDate());
+}
+
+function parseYmdToUtcMs(ymd) {
+  const m = String(ymd || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return NaN;
+  return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+}
+
+export function registerIdxHolidaysYear(year, holidays, source = 'snapshot-lokal') {
   const yr = Number(year);
-  if (!Number.isInteger(yr) || !Array.isArray(holidays)) return 0;
+  if (!Number.isInteger(yr)) return;
   const prefix = `${yr}-`;
   for (const key of Array.from(IDX_HOLIDAYS_BY_DATE.keys())) {
     if (key.startsWith(prefix)) IDX_HOLIDAYS_BY_DATE.delete(key);
   }
-  let added = 0;
-  for (const h of holidays) {
-    const date = String(h?.date || '').trim();
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
-    IDX_HOLIDAYS_BY_DATE.set(date, {
-      date,
-      day: String(h?.day || '').trim(),
-      name: String(h?.name || 'Hari Libur Nasional').trim(),
-      type: h?.type === 'leave' ? 'leave' : 'holiday'
-    });
-    added += 1;
+  if (Array.isArray(holidays)) {
+    for (const h of holidays) {
+      const d = String(h?.date || '').trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) continue;
+      IDX_HOLIDAYS_BY_DATE.set(d, {
+        date: d,
+        day: String(h?.day || '').trim(),
+        name: String(h?.name || 'Hari Libur Nasional').trim(),
+        type: h?.type === 'leave' ? 'leave' : 'holiday'
+      });
+    }
   }
-  IDX_HOLIDAY_YEARS_LOADED.add(yr);
-  if (source) idxHolidaySourceLabel = source;
-  return added;
+  IDX_HOLIDAY_LOADED_YEARS.add(yr);
+  if (source) IDX_HOLIDAY_SOURCE_LABEL = String(source);
 }
 
 export function getIdxHolidayInfo(ymd) {
-  if (!ymd) return null;
-  return IDX_HOLIDAYS_BY_DATE.get(String(ymd).trim()) || null;
+  return IDX_HOLIDAYS_BY_DATE.get(String(ymd || '').trim()) || null;
 }
 
-function formatWibYmdFromParts(year, monthIdx, dateNum) {
-  return `${year}-${String(monthIdx + 1).padStart(2, '0')}-${String(dateNum).padStart(2, '0')}`;
-}
-
-function addDaysYmd(ymd, days) {
-  const [y, m, d] = String(ymd).split('-').map(Number);
-  const dt = new Date(Date.UTC(y, m - 1, d + days));
-  return {
-    ymd: formatWibYmdFromParts(dt.getUTCFullYear(), dt.getUTCMonth(), dt.getUTCDate()),
-    day: dt.getUTCDay(),
-    dateNum: dt.getUTCDate(),
-    monthIdx: dt.getUTCMonth(),
-    year: dt.getUTCFullYear()
-  };
-}
-
-function findNextIdxTradingDay(fromYmd, maxLookahead = 30) {
-  for (let offset = 1; offset <= maxLookahead; offset += 1) {
-    const cand = addDaysYmd(fromYmd, offset);
-    if (cand.day === 0 || cand.day === 6) continue;
-    if (IDX_HOLIDAYS_BY_DATE.has(cand.ymd)) continue;
-    return {
-      ...cand,
-      daysAhead: offset,
-      dayName: DAY_NAMES_ID[cand.day] || ''
-    };
+export function findNextIdxTradingDay(ymd) {
+  const baseMs = parseYmdToUtcMs(ymd);
+  if (!Number.isFinite(baseMs)) return { ymd: String(ymd || ''), daysAhead: 1, dayName: 'Senin', dateLabel: '' };
+  for (let offset = 1; offset <= 30; offset += 1) {
+    const dt = new Date(baseMs + offset * 86400 * 1000);
+    const dow = dt.getUTCDay();
+    const nextYmd = formatYmdFromParts(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate());
+    if (dow === 0 || dow === 6) continue;
+    if (IDX_HOLIDAYS_BY_DATE.has(nextYmd)) continue;
+    const dayName = DAY_NAMES_ID[dow] || '';
+    const dateLabel = `${dt.getUTCDate()} ${MONTH_NAMES_ID[dt.getUTCMonth()] || ''} ${dt.getUTCFullYear()}`;
+    return { ymd: nextYmd, daysAhead: offset, dayName, dateLabel };
   }
-  const fallback = addDaysYmd(fromYmd, 1);
-  return { ...fallback, daysAhead: 1, dayName: DAY_NAMES_ID[fallback.day] || '' };
+  return { ymd: String(ymd || ''), daysAhead: 1, dayName: 'Hari Bursa Berikutnya', dateLabel: '' };
 }
 
 /**
  * Status jam perdagangan reguler Bursa Efek Indonesia (BEI / IDX) dalam WIB (UTC+7).
- * Mendeteksi akhir pekan serta hari libur nasional/cuti bersama yang terdaftar.
+ * Mendukung deteksi otomatis hari libur nasional & cuti bersama dari JSON tahunan.
  */
 export function getIdxMarketStatus(nowMs = Date.now()) {
   const ts = Number.isFinite(Number(nowMs)) ? Number(nowMs) : Date.now();
   const wib = new Date(ts + 7 * 3600 * 1000);
-  const day = wib.getUTCDay();
   const year = wib.getUTCFullYear();
-  const monthIdx = wib.getUTCMonth();
-  const dateNum = wib.getUTCDate();
-  const ymd = formatWibYmdFromParts(year, monthIdx, dateNum);
+  const day = wib.getUTCDay();
+  const ymd = getWibYmd(wib);
   const hour = wib.getUTCHours();
   const minute = wib.getUTCMinutes();
   const mins = hour * 60 + minute;
@@ -2483,40 +2475,43 @@ export function getIdxMarketStatus(nowMs = Date.now()) {
   const hh = String(hour).padStart(2, '0');
   const mm = String(minute).padStart(2, '0');
   const timeWib = `${hh}:${mm} WIB`;
-  const hasYearData = IDX_HOLIDAY_YEARS_LOADED.has(year);
-  const disclaimer = hasYearData
-    ? `Jadwal reguler BEI (WIB) — libur nasional & cuti bersama terdeteksi otomatis (${idxHolidaySourceLabel || 'kalender lokal'}). Penutupan khusus bursa tetap mengacu pengumuman resmi BEI.`
-    : 'Jadwal reguler BEI (WIB) — memuat kalender libur nasional/cuti bersama.';
+  const hasHolidayData = IDX_HOLIDAY_LOADED_YEARS.has(year);
+  const disclaimer = hasHolidayData
+    ? 'Jadwal reguler BEI (WIB) • Deteksi libur nasional & cuti bersama aktif (data tahunan lokal + cache). Penutupan khusus BEI/OJK tetap mengacu pengumuman resmi BEI.'
+    : 'Jadwal reguler BEI (WIB) — memuat data libur nasional & cuti bersama...';
 
   const holiday = getIdxHolidayInfo(ymd);
+  if (day === 0 || day === 6) {
+    const nextTd = findNextIdxTradingDay(ymd);
+    const nextDesc = nextTd.dateLabel ? `${nextTd.dayName}, ${nextTd.dateLabel}` : nextTd.dayName;
+    return {
+      code: 'weekend',
+      shortLabel: 'IDX Tutup',
+      label: 'IDX Tutup • Akhir Pekan',
+      detail: `Buka kembali ${nextDesc} pukul 08:45 WIB (Pre-Opening) / 09:00 WIB (Sesi I).`,
+      tone: 'closed',
+      isOpen: false,
+      dayName,
+      timeWib,
+      holiday: null,
+      disclaimer
+    };
+  }
+
   if (holiday) {
     const nextTd = findNextIdxTradingDay(ymd);
+    const nextDesc = nextTd.dateLabel ? `${nextTd.dayName}, ${nextTd.dateLabel}` : nextTd.dayName;
     const kindLabel = holiday.type === 'leave' ? 'Cuti Bersama' : 'Libur Nasional';
     return {
       code: 'holiday',
       shortLabel: 'IDX Libur',
       label: `IDX Tutup • ${kindLabel}`,
-      detail: `${holiday.name}. Buka kembali ${nextTd.dayName} pukul 08:45 WIB (Pre-Opening) / 09:00 WIB (Sesi I).`,
+      detail: `${holiday.name}. Buka kembali ${nextDesc} pukul 08:45 WIB (Pre-Opening) / 09:00 WIB (Sesi I).`,
       tone: 'closed',
       isOpen: false,
       dayName,
       timeWib,
       holiday,
-      disclaimer
-    };
-  }
-
-  if (day === 0 || day === 6) {
-    const nextTd = findNextIdxTradingDay(ymd);
-    return {
-      code: 'weekend',
-      shortLabel: 'IDX Tutup',
-      label: 'IDX Tutup • Akhir Pekan',
-      detail: `Buka kembali ${nextTd.dayName} pukul 08:45 WIB (Pre-Opening) / 09:00 WIB (Sesi I).`,
-      tone: 'closed',
-      isOpen: false,
-      dayName,
-      timeWib,
       disclaimer
     };
   }
@@ -2537,6 +2532,7 @@ export function getIdxMarketStatus(nowMs = Date.now()) {
       isOpen: false,
       dayName,
       timeWib,
+      holiday: null,
       disclaimer
     };
   }
@@ -2550,6 +2546,7 @@ export function getIdxMarketStatus(nowMs = Date.now()) {
       isOpen: true,
       dayName,
       timeWib,
+      holiday: null,
       disclaimer
     };
   }
@@ -2563,6 +2560,7 @@ export function getIdxMarketStatus(nowMs = Date.now()) {
       isOpen: false,
       dayName,
       timeWib,
+      holiday: null,
       disclaimer
     };
   }
@@ -2576,6 +2574,7 @@ export function getIdxMarketStatus(nowMs = Date.now()) {
       isOpen: true,
       dayName,
       timeWib,
+      holiday: null,
       disclaimer
     };
   }
@@ -2589,6 +2588,7 @@ export function getIdxMarketStatus(nowMs = Date.now()) {
       isOpen: false,
       dayName,
       timeWib,
+      holiday: null,
       disclaimer
     };
   }
@@ -2602,6 +2602,7 @@ export function getIdxMarketStatus(nowMs = Date.now()) {
       isOpen: false,
       dayName,
       timeWib,
+      holiday: null,
       disclaimer
     };
   }
@@ -2617,6 +2618,7 @@ export function getIdxMarketStatus(nowMs = Date.now()) {
     isOpen: false,
     dayName,
     timeWib,
+    holiday: null,
     disclaimer
   };
 }
@@ -2637,7 +2639,7 @@ function formatCountdownId(totalSec) {
 
 /**
  * Mengembalikan info lengkap jam WIB (HH:mm:ss), tanggal, jadwal sesi BEI,
- * dan hitung mundur menuju transisi sesi berikutnya.
+ * dan hitung mundur menuju transisi sesi / hari bursa berikutnya.
  */
 export function getIdxSessionScheduleInfo(nowMs = Date.now()) {
   const ts = Number.isFinite(Number(nowMs)) ? Number(nowMs) : Date.now();
@@ -2647,7 +2649,7 @@ export function getIdxSessionScheduleInfo(nowMs = Date.now()) {
   const dateNum = wib.getUTCDate();
   const monthIdx = wib.getUTCMonth();
   const year = wib.getUTCFullYear();
-  const ymd = formatWibYmdFromParts(year, monthIdx, dateNum);
+  const ymd = getWibYmd(wib);
   const hour = wib.getUTCHours();
   const minute = wib.getUTCMinutes();
   const second = wib.getUTCSeconds();
@@ -2700,7 +2702,9 @@ export function getIdxSessionScheduleInfo(nowMs = Date.now()) {
     }
   } else {
     const nextTd = findNextIdxTradingDay(ymd);
-    const targetLabel = nextTd.daysAhead === 1 ? 'Pre-Opening besok' : `Pre-Opening ${nextTd.dayName}`;
+    const targetLabel = nextTd.daysAhead === 1
+      ? 'Pre-Opening besok'
+      : `Pre-Opening ${nextTd.dayName}`;
     const targetSec = nextTd.daysAhead * 86400 + (8 * 60 + 45) * 60;
     const remainingSec = Math.max(0, targetSec - secsNow);
     nextEvent = {

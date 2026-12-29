@@ -1,9 +1,18 @@
+/**
+ * Loader hybrid kalender libur nasional & cuti bersama Indonesia (BEI / IDX).
+ * Strategi:
+ * 1. Hydrate instan dari localStorage agar badge status bursa tidak berkedip.
+ * 2. Ambil JSON tahunan (tahun berjalan & tahun berikutnya):
+ *    - Opsional endpoint remote (mis. CONFIG.IDX_HOLIDAYS_API_URL) dengan TTL 24 jam.
+ *    - Fallback otomatis ke snapshot lokal ./data/holidays/{year}.json (offline-safe & bebas CORS).
+ * 3. Daftarkan hasilnya ke registry in-memory di utils.js.
+ */
 import { registerIdxHolidaysYear } from './utils.js';
 
 const CACHE_KEY = 'dti_idx_holidays_cache_v1';
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
-function normalizePayload(year, raw) {
+function normalizeHolidayPayload(year, raw) {
   const list = Array.isArray(raw?.holidays) ? raw.holidays : [];
   return {
     year: Number(raw?.year || year),
@@ -18,7 +27,7 @@ function normalizePayload(year, raw) {
   };
 }
 
-function readCache() {
+function readHolidayCache() {
   try {
     const parsed = JSON.parse(localStorage.getItem(CACHE_KEY) || '{}');
     return parsed && typeof parsed === 'object' ? parsed : {};
@@ -27,75 +36,66 @@ function readCache() {
   }
 }
 
-function writeCache(cacheObj) {
+function writeHolidayCache(cacheObj) {
   try {
     localStorage.setItem(CACHE_KEY, JSON.stringify(cacheObj));
   } catch {
-    // Abaikan bila quota localStorage penuh
+    // Abaikan bila storage penuh / dibatasi browser
   }
 }
 
-/**
- * Memuat cache hari libur dari localStorage secara sinkron saat boot
- * agar badge status bursa tidak berkedip sebelum fetch selesai.
- */
 export function hydrateIdxHolidaysFromStorage() {
-  const cache = readCache();
-  let count = 0;
+  const cache = readHolidayCache();
+  let loaded = 0;
   for (const [yr, entry] of Object.entries(cache)) {
-    if (entry?.data?.holidays) {
-      registerIdxHolidaysYear(Number(yr), entry.data.holidays, entry.source || 'cache');
-      count += 1;
-    }
+    const yearNum = Number(yr);
+    if (!Number.isInteger(yearNum) || !Array.isArray(entry?.data?.holidays)) continue;
+    registerIdxHolidaysYear(yearNum, entry.data.holidays, entry.source || 'cache');
+    loaded += 1;
   }
-  return count;
+  return loaded;
 }
 
-/**
- * Memuat JSON libur tahunan (default: tahun WIB berjalan & tahun berikutnya).
- * Skema hybrid: coba remoteUrlTemplate (opsional) dengan cache 24 jam,
- * lalu fallback ke snapshot lokal ./data/holidays/{year}.json (offline-safe).
- */
 export async function ensureIdxHolidaysLoaded({
   years = [],
   remoteUrlTemplate = '',
   onUpdate
 } = {}) {
   const wibYear = new Date(Date.now() + 7 * 3600 * 1000).getUTCFullYear();
-  const targetYears = years.length ? years : [wibYear, wibYear + 1];
-  const cache = readCache();
+  const targetYears = Array.isArray(years) && years.length ? years : [wibYear, wibYear + 1];
+  const cache = readHolidayCache();
   const now = Date.now();
   let updated = false;
 
   await Promise.all(
-    targetYears.map(async (yr) => {
+    targetYears.map(async (yrRaw) => {
+      const yr = Number(yrRaw);
+      if (!Number.isInteger(yr)) return;
       const key = String(yr);
       const cached = cache[key];
-      if (cached?.data?.holidays && now - Number(cached.fetchedAt || 0) < CACHE_TTL_MS) {
+      const isFresh = cached?.data?.holidays && now - Number(cached.fetchedAt || 0) < CACHE_TTL_MS;
+      if (isFresh) {
         registerIdxHolidaysYear(yr, cached.data.holidays, cached.source || 'cache');
         return;
       }
 
       const sources = [];
-      if (remoteUrlTemplate) {
-        sources.push({
-          url: remoteUrlTemplate.replace('{year}', key),
-          source: 'tanggalmerah.upset.dev'
-        });
+      if (remoteUrlTemplate && typeof remoteUrlTemplate === 'string') {
+        const remoteUrl = remoteUrlTemplate.trim().replace(/\{year\}/g, key);
+        if (/^https?:\/\//i.test(remoteUrl)) {
+          sources.push({ url: remoteUrl, source: 'tanggalmerah.upset.dev' });
+        }
       }
-      sources.push({
-        url: `./data/holidays/${key}.json`,
-        source: 'snapshot-lokal'
-      });
+      sources.push({ url: `./data/holidays/${key}.json`, source: 'snapshot-lokal' });
 
-      for (const s of sources) {
+      for (const src of sources) {
         try {
-          const res = await fetch(s.url, { cache: 'no-cache' });
-          if (!res.ok) continue;
+          const res = await fetch(src.url, { cache: 'no-cache' });
+          if (!res || !res.ok) continue;
           const raw = await res.json();
-          const normalized = normalizePayload(yr, raw);
-          registerIdxHolidaysYear(yr, normalized.holidays, s.source);
-          cache[key] = { fetchedAt: now, source: s.source, data: normalized };
+          const normalized = normalizeHolidayPayload(yr, raw);
+          registerIdxHolidaysYear(yr, normalized.holidays, src.source);
+          cache[key] = { fetchedAt: now, source: src.source, data: normalized };
           updated = true;
           return;
         } catch {
@@ -106,7 +106,7 @@ export async function ensureIdxHolidaysLoaded({
   );
 
   if (updated) {
-    writeCache(cache);
+    writeHolidayCache(cache);
     if (typeof onUpdate === 'function') onUpdate();
   }
 }

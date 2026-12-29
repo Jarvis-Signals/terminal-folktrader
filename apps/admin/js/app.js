@@ -9164,10 +9164,7 @@ function init() {
   bindEvents();
   hydrateIdxHolidaysFromStorage();
   startLiveClock();
-  void ensureIdxHolidaysLoaded({
-    remoteUrlTemplate: CONFIG.IDX_HOLIDAYS_API_URL || '',
-    onUpdate: () => updateLiveClock(true)
-  });
+  void ensureIdxHolidaysLoaded({ remoteUrlTemplate: CONFIG.IDX_HOLIDAYS_API_URL, onUpdate: () => updateLiveClock(true) });
   syncMarketSocketDot();
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {

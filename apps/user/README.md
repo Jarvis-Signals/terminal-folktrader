@@ -66,6 +66,9 @@ Jangan buka `index.html` lewat `file://`. Jalankan lewat server HTTP lokal, misa
 - **`sw.js`**: Menaikkan `CACHE_NAME` ke `dti-shell-v48`.
 
 ## Pembaruan v1.5.6
+- Menambahkan deteksi otomatis hari libur nasional & cuti bersama BEI dengan skema *hybrid* JSON tahunan (`shared/js/idx-holidays.js` + `shared/data/holidays/2023–2027.json`).
+
+## Pembaruan v1.4.0
 - Nama PWA saat instalasi diubah menjadi **`Folk Trader Application`** (`manifest.webmanifest`, `apple-mobile-web-app-title`, `application-name`).
 - Pembaruan PWA kini sepenuhnya **manual** (menghapus auto `skipWaiting()` di `sw.js`, reload hanya setelah tombol **Muat Ulang** ditekan, serta integrasi banner update + tombol **Cek Update** di `index`, `kalkulator`, dan `mappingidea`).
-- `CONFIG.APP_VERSION`: `'1.5.6'`, `CACHE_NAME`: `'dti-shell-v1.5.6'`, `CONFIG.DISCLAIMER_VERSION`: tetap `'1.0'`.
+- `CONFIG.APP_VERSION`: `'1.3.1'`, `CACHE_NAME`: `'dti-shell-v1.5.6'`, `CONFIG.DISCLAIMER_VERSION`: tetap `'1.0'`.

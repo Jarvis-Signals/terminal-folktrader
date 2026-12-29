@@ -2,7 +2,12 @@
 
 Dokumen ini merangkum perubahan utama hingga **v1.5.6** dan langkah deploy untuk build **`user/`** serta **`admin/`**.
 
-## Ringkasan v1.5.6 (Stock Screener Teknikal IDX)
+## Ringkasan v1.5.6 (Deteksi Libur BEI Hybrid JSON Tahunan)
+* **Deteksi Otomatis Hari Libur BEI (`shared/js/idx-holidays.js` & `shared/data/holidays/2023–2027.json`):** Menggunakan pendekatan *hybrid* JSON tahunan (hydrate sinkron dari `localStorage`, TTL cache 24 jam, dukungan opsional `CONFIG.IDX_HOLIDAYS_API_URL`, serta fallback otomatis ke snapshot lokal offline-safe bebas CORS).
+* **Status & Countdown Akurat (`shared/js/utils.js`):** `getIdxMarketStatus()` menampilkan status **`IDX Libur`** saat hari libur nasional/cuti bersama, dan `getIdxSessionScheduleInfo()` menghitung mundur ke hari bursa berikutnya melewati akhir pekan & libur beruntun (termasuk `2027-01-01`).
+* **Penyelarasan Versi `1.5.6`:** Menyelaraskan teks versi fallback di `package.json`, seluruh HTML `user`/`admin`, `screener.js`, `disclaimer.js`, `tour.js`, `sw.js` (`dti-shell-v1.5.6`), serta dokumentasi.
+
+## Ringkasan v1.4.0 (Stock Screener Teknikal IDX)
 * **Halaman Baru `./screener` (`user/` & `admin/`):** Menambahkan modul `screener.html`, `css/screener.css`, `js/idx-universe.js`, `js/technicals.js`, `js/screener-firebase.js`, dan `js/screener.js` dengan timeframe `15m`, `1H`, `1D`, dan `1W`.
 * **Alur Data Firestore:** Admin memindai batch emiten (LQ45 / IDX80 / Custom) lalu menyimpan snapshot ke koleksi `screener_snapshot`; User membaca secara *real-time* (*read-only*).
 * **Navigasi & PWA:** Tombol **Screener** (`./screener`) tersedia di header seluruh halaman utama beserta shortcut PWA **`Stock Screener IDX`** di `manifest.webmanifest`.
