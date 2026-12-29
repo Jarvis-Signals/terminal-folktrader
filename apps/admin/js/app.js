@@ -1036,36 +1036,98 @@ function normalizeTickerForLink(raw) {
     .replace(/\.JK$/i, '');
 }
 
-function buildSignalDeepLink(item, symbolOverride = '') {
+function resolvePublicUserBaseUrl() {
+  const configured = String(CONFIG.USER_APP_URL || '').trim();
+  if (configured) {
+    try {
+      const hasScheme = /^[a-z][a-z0-9+.-]*:/i.test(configured);
+      if (!hasScheme || /^https?:\/\//i.test(configured)) {
+        const candidate = hasScheme ? configured : `https://${configured}`;
+        const parsed = new URL(candidate);
+        if (/^https?:$/i.test(parsed.protocol)) {
+          parsed.search = '';
+          parsed.hash = '';
+          let cleanPath = (parsed.pathname || '/').replace(/\/index\.html$/i, '');
+          if (!cleanPath.endsWith('/')) cleanPath += '/';
+          parsed.pathname = cleanPath;
+          return { url: parsed, source: 'config', usedFallbackAdmin: false };
+        }
+      }
+    } catch {
+      // Abaikan nilai invalid & lanjut fallback deteksi path
+    }
+  }
+
+  if (!/^https?:$/i.test(window.location.protocol)) {
+    return { url: null, source: 'none', usedFallbackAdmin: false };
+  }
+
+  const current = new URL(window.location.href);
+  current.search = '';
+  current.hash = '';
+  const pathname = current.pathname || '/';
+
+  // Preview build lokal: /dist/admin/... -> /dist/user/
+  if (/\/dist\/admin(?:\/index\.html|\/)?$/i.test(pathname)) {
+    current.pathname = pathname.replace(/\/dist\/admin(?:\/index\.html|\/)?$/i, '/dist/user/');
+    return { url: current, source: 'auto-dist-path', usedFallbackAdmin: false };
+  }
+
+  // Deploy 1 origin (mis. GitHub Pages): User di '/' dan Admin di '/admin/'
+  if (/\/admin(?:\/index\.html|\/)?$/i.test(pathname)) {
+    current.pathname = pathname.replace(/\/admin(?:\/index\.html|\/)?$/i, '/');
+    return { url: current, source: 'auto-admin-path', usedFallbackAdmin: false };
+  }
+
+  let fallbackPath = pathname.replace(/\/index\.html$/i, '');
+  if (!fallbackPath.endsWith('/')) fallbackPath += '/';
+  current.pathname = fallbackPath;
+  return { url: current, source: 'fallback-current', usedFallbackAdmin: isAdminMode };
+}
+
+function buildSignalDeepLinkInfo(item, symbolOverride = '') {
   const baseTicker = normalizeTickerForLink(item?.Ticker || symbolOverride);
-  if (!baseTicker) return '';
-  if (!/^https?:$/i.test(window.location.protocol)) return '';
-  const url = new URL(window.location.href);
+  if (!baseTicker) return { url: '', source: 'none', usedFallbackAdmin: false };
+  const base = resolvePublicUserBaseUrl();
+  if (!base.url) return { url: '', source: base.source, usedFallbackAdmin: false };
+  const url = new URL(base.url.toString());
   url.search = '';
   url.hash = '';
   url.searchParams.set('ticker', baseTicker);
-  return url.toString();
+  return {
+    url: url.toString(),
+    source: base.source,
+    usedFallbackAdmin: Boolean(base.usedFallbackAdmin)
+  };
+}
+
+function buildSignalDeepLink(item, symbolOverride = '') {
+  return buildSignalDeepLinkInfo(item, symbolOverride).url;
 }
 
 async function copySignalDeepLink(item) {
   const { symbol } = getEvaluation(item);
   const displayTicker = normalizeTickerForLink(item?.Ticker || symbol) || String(item?.Ticker || symbol || '').trim();
-  const url = buildSignalDeepLink(item, symbol);
+  const { url, usedFallbackAdmin } = buildSignalDeepLinkInfo(item, symbol);
   if (!url) {
-    showToast('Tautan berbagi membutuhkan halaman web (http/https).');
+    showToast('Tautan berbagi membutuhkan halaman web (http/https) atau CONFIG.USER_APP_URL.');
     return;
   }
+  const copiedMsg = usedFallbackAdmin
+    ? `Tautan ${displayTicker} disalin (masih URL Admin — isi USER_APP_URL di config.js).`
+    : `Tautan User sinyal ${displayTicker} disalin!`;
+  const toastMs = usedFallbackAdmin ? 4800 : 2600;
   try {
     if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
       await navigator.clipboard.writeText(url);
-      showToast(`Tautan sinyal ${displayTicker} disalin!`);
+      showToast(copiedMsg, toastMs);
       return;
     }
   } catch {
     // Fallback ke execCommand
   }
   if (fallbackCopyText(url)) {
-    showToast(`Tautan sinyal ${displayTicker} disalin!`);
+    showToast(copiedMsg, toastMs);
   } else {
     showToast(url, 4200);
   }
@@ -4101,10 +4163,14 @@ function buildCopyPlanText(item) {
   if (periodStr) lines.push(`Periode: ${periodStr}`);
   else if (startStr) lines.push(`Mulai: ${startStr}`);
 
-  const deepLink = buildSignalDeepLink(item, symbol);
-  if (deepLink) lines.push(`🔗 ${deepLink}`);
+  const deepLinkInfo = buildSignalDeepLinkInfo(item, symbol);
+  if (deepLinkInfo.url) lines.push(`🔗 ${deepLinkInfo.url}`);
 
-  return { plan: lines.join('\n'), displayTicker };
+  return {
+    plan: lines.join('\n'),
+    displayTicker,
+    usedFallbackAdmin: Boolean(deepLinkInfo.usedFallbackAdmin)
+  };
 }
 
 function fallbackCopyText(text) {
@@ -4127,18 +4193,22 @@ function fallbackCopyText(text) {
 }
 
 async function copyPlanAsText(item) {
-  const { plan, displayTicker } = buildCopyPlanText(item);
+  const { plan, displayTicker, usedFallbackAdmin } = buildCopyPlanText(item);
+  const copiedMsg = usedFallbackAdmin
+    ? `Plan ${displayTicker} disalin (link masih URL Admin — isi USER_APP_URL di config.js).`
+    : `Plan ${displayTicker} disalin!`;
+  const toastMs = usedFallbackAdmin ? 4800 : 2600;
   try {
     if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
       await navigator.clipboard.writeText(plan);
-      showToast(`Plan ${displayTicker} disalin!`);
+      showToast(copiedMsg, toastMs);
       return;
     }
   } catch {
     // Fallback ke execCommand
   }
   if (fallbackCopyText(plan)) {
-    showToast(`Plan ${displayTicker} disalin!`);
+    showToast(copiedMsg, toastMs);
   } else {
     showToast(plan, 4000);
   }
@@ -6438,7 +6508,7 @@ function ensureCopyPopover() {
       </span>
       <span class="copy-popover-text">
         <span class="copy-popover-title">Copy Text</span>
-        <span class="copy-popover-desc">Format teks ringkas</span>
+        <span class="copy-popover-desc">Format teks ringkas + link User</span>
       </span>
     </button>
     <button type="button" class="copy-popover-item" role="menuitem" data-copy-mode="card">
@@ -6463,7 +6533,7 @@ function ensureCopyPopover() {
       </span>
       <span class="copy-popover-text">
         <span class="copy-popover-title">Copy Link</span>
-        <span class="copy-popover-desc">Tautan langsung (?ticker=)</span>
+        <span class="copy-popover-desc">Tautan publik User (?ticker=)</span>
       </span>
     </button>
   `;
@@ -7013,7 +7083,7 @@ function createCardMarkup(entry, idx) {
                 class="footer-btn footer-btn-copy"
                 data-action="copy-menu"
                 data-idx="${ideaIdx}"
-                title="Salin plan (Teks / Signal Card)"
+                title="Salin plan (Teks / Signal Card / Link User)"
                 aria-label="Salin plan ${safeTickerLabel}"
                 aria-haspopup="menu"
                 aria-expanded="false"

@@ -8,6 +8,7 @@ Konfigurasi **Cloud Firestore + Firebase Auth** sudah terhubung ke project **`dt
 - Koleksi: `signals` (publik read-only, tulis khusus Admin) dan `recap` (khusus Admin)
 - `YAHOO_PROXY_URL`: `https://dti-yahoo-proxy.jarvisfm-fund-id.workers.dev` (tetap sama, tidak diubah)
 - `ADMIN_MODE`: `true`
+- `USER_APP_URL`: `'https://dashboard.folktrader.my.id'` (dipakai share plan & Mapping Idea; kosong = otomatis ubah sub-path `/admin/` → `/`; wajib diisi jika User & Admin beda domain)
 - `SHEET_WEBAPP_URL`: `dipertahankan sementara untuk migrasi`
 - `SHEET_ID`: `dipertahankan sementara untuk migrasi`
 - Versi aplikasi: `CONFIG.APP_VERSION = '1.5.6'`

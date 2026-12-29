@@ -808,11 +808,70 @@ function computeLevelMetrics(item) {
   return { tpPct, slPct, rr };
 }
 
-function buildIdeaShareUrl(ideaId) {
-  const url = new URL(window.location.href);
+function resolvePublicUserMappingIdeaBaseUrl() {
+  const configured = String(CONFIG.USER_APP_URL || '').trim();
+  if (configured) {
+    try {
+      const hasScheme = /^[a-z][a-z0-9+.-]*:/i.test(configured);
+      if (!hasScheme || /^https?:\/\//i.test(configured)) {
+        const candidate = hasScheme ? configured : `https://${configured}`;
+        const parsed = new URL(candidate);
+        if (/^https?:$/i.test(parsed.protocol)) {
+          parsed.search = '';
+          parsed.hash = '';
+          let basePath = (parsed.pathname || '/').replace(/\/(?:index\.html|mappingidea(?:\.html)?\/?)$/i, '');
+          if (!basePath.endsWith('/')) basePath += '/';
+          parsed.pathname = `${basePath}mappingidea`;
+          return { url: parsed, source: 'config', usedFallbackAdmin: false };
+        }
+      }
+    } catch {
+      // Abaikan nilai invalid & lanjut fallback deteksi path
+    }
+  }
+
+  if (!/^https?:$/i.test(window.location.protocol)) {
+    return { url: null, source: 'none', usedFallbackAdmin: false };
+  }
+
+  const current = new URL(window.location.href);
+  current.search = '';
+  current.hash = '';
+  const pathname = current.pathname || '/';
+
+  // Preview build lokal: /dist/admin/mappingidea(.html) -> /dist/user/mappingidea
+  if (/\/dist\/admin(?:\/mappingidea(?:\.html)?|\/index\.html|\/)?$/i.test(pathname)) {
+    current.pathname = pathname.replace(/\/dist\/admin(?:\/mappingidea(?:\.html)?|\/index\.html|\/)?$/i, '/dist/user/mappingidea');
+    return { url: current, source: 'auto-dist-path', usedFallbackAdmin: false };
+  }
+
+  // Deploy 1 origin (mis. GitHub Pages): User di '/mappingidea' dan Admin di '/admin/mappingidea'
+  if (/\/admin(?:\/mappingidea(?:\.html)?|\/index\.html|\/)?$/i.test(pathname)) {
+    current.pathname = pathname.replace(/\/admin(?:\/mappingidea(?:\.html)?|\/index\.html|\/)?$/i, '/mappingidea');
+    return { url: current, source: 'auto-admin-path', usedFallbackAdmin: false };
+  }
+
+  return { url: current, source: 'fallback-current', usedFallbackAdmin: isAdminMode };
+}
+
+function buildIdeaShareUrlInfo(ideaId) {
+  const cleanId = String(ideaId || '').trim();
+  if (!cleanId) return { url: '', source: 'none', usedFallbackAdmin: false };
+  const base = resolvePublicUserMappingIdeaBaseUrl();
+  if (!base.url) return { url: '', source: base.source, usedFallbackAdmin: false };
+  const url = new URL(base.url.toString());
   url.search = '';
-  url.searchParams.set('idea', ideaId);
-  return url.toString();
+  url.hash = '';
+  url.searchParams.set('idea', cleanId);
+  return {
+    url: url.toString(),
+    source: base.source,
+    usedFallbackAdmin: Boolean(base.usedFallbackAdmin)
+  };
+}
+
+function buildIdeaShareUrl(ideaId) {
+  return buildIdeaShareUrlInfo(ideaId).url;
 }
 
 function buildIdeaSummaryText(item) {
@@ -841,8 +900,11 @@ function buildIdeaSummaryText(item) {
     lines.push('');
     lines.push(excerpt.length > 320 ? `${excerpt.slice(0, 317)}…` : excerpt);
   }
-  lines.push('');
-  lines.push(buildIdeaShareUrl(item.id));
+  const shareUrl = buildIdeaShareUrl(item.id);
+  if (shareUrl) {
+    lines.push('');
+    lines.push(shareUrl);
+  }
   return lines.join('\n');
 }
 
@@ -2200,7 +2262,7 @@ function renderFeed() {
                   <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
                 </svg>
               </button>
-              <button type="button" class="mi-icon-action" data-copy-id="${escapeHtml(item.id)}" title="Salin tautan ide" aria-label="Salin tautan ide">
+              <button type="button" class="mi-icon-action" data-copy-id="${escapeHtml(item.id)}" title="Salin tautan publik User ide" aria-label="Salin tautan publik User ide">
                 <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
                   <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
@@ -2630,17 +2692,33 @@ function toggleBookmark(ideaId) {
   renderView();
 }
 
-async function copyText(text, successMsg) {
+async function copyText(text, successMsg, duration = 2500) {
   try {
     await navigator.clipboard.writeText(text);
-    showToast(successMsg);
+    showToast(successMsg, duration);
   } catch {
     showToast(text, 3400);
   }
 }
 
+async function copyIdeaShareLink(ideaId, successMsg = 'Tautan User publikasi disalin!') {
+  const { url, usedFallbackAdmin } = buildIdeaShareUrlInfo(ideaId);
+  if (!url) {
+    showToast('Tautan berbagi membutuhkan halaman web (http/https) atau CONFIG.USER_APP_URL.', 3400);
+    return;
+  }
+  const msg = usedFallbackAdmin
+    ? 'Tautan disalin (masih URL Admin — isi USER_APP_URL di config.js).'
+    : successMsg;
+  await copyText(url, msg, usedFallbackAdmin ? 4800 : 2500);
+}
+
 async function shareIdea(item) {
-  const url = buildIdeaShareUrl(item.id);
+  const { url, usedFallbackAdmin } = buildIdeaShareUrlInfo(item.id);
+  if (!url) {
+    showToast('Tautan berbagi membutuhkan halaman web (http/https) atau CONFIG.USER_APP_URL.', 3400);
+    return;
+  }
   if (typeof navigator.share === 'function') {
     try {
       await navigator.share({
@@ -2653,7 +2731,10 @@ async function shareIdea(item) {
       if (err && err.name === 'AbortError') return;
     }
   }
-  await copyText(url, 'Tautan publikasi disalin!');
+  const msg = usedFallbackAdmin
+    ? 'Tautan disalin (masih URL Admin — isi USER_APP_URL di config.js).'
+    : 'Tautan User publikasi disalin!';
+  await copyText(url, msg, usedFallbackAdmin ? 4800 : 2500);
 }
 
 // ========================================================
@@ -2765,7 +2846,7 @@ function bindEvents() {
     if (copyBtn) {
       e.preventDefault();
       e.stopPropagation();
-      void copyText(buildIdeaShareUrl(copyBtn.dataset.copyId), 'Tautan ide disalin!');
+      void copyIdeaShareLink(copyBtn.dataset.copyId, 'Tautan User ide disalin!');
       return;
     }
 
@@ -2810,7 +2891,7 @@ function bindEvents() {
     if (state.activeIdeaId) toggleBookmark(state.activeIdeaId);
   });
   dom.detailTopCopyBtn?.addEventListener('click', () => {
-    if (state.activeIdeaId) void copyText(buildIdeaShareUrl(state.activeIdeaId), 'Tautan publikasi disalin!');
+    if (state.activeIdeaId) void copyIdeaShareLink(state.activeIdeaId, 'Tautan User publikasi disalin!');
   });
 
   // Detail delegation
@@ -2835,11 +2916,15 @@ function bindEvents() {
       return;
     }
     if (e.target.closest('[data-detail-copy-link]')) {
-      void copyText(buildIdeaShareUrl(item.id), 'Tautan publikasi disalin!');
+      void copyIdeaShareLink(item.id, 'Tautan User publikasi disalin!');
       return;
     }
     if (e.target.closest('[data-detail-copy-summary]')) {
-      void copyText(buildIdeaSummaryText(item), 'Ringkasan analisa disalin!');
+      const { usedFallbackAdmin } = buildIdeaShareUrlInfo(item.id);
+      const msg = usedFallbackAdmin
+        ? 'Ringkasan disalin (link masih URL Admin — isi USER_APP_URL di config.js).'
+        : 'Ringkasan analisa disalin!';
+      void copyText(buildIdeaSummaryText(item), msg, usedFallbackAdmin ? 4800 : 2500);
       return;
     }
     if (e.target.closest('[data-detail-share]')) {

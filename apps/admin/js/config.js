@@ -75,6 +75,13 @@ export const CONFIG = {
   // Kontrol akses UI: false = tampilan user (sembunyikan & hapus fitur Buat Target Sinyal)
   // Ubah ke true hanya pada deploy dashboard admin
   ADMIN_MODE: true,
+  // URL dasar aplikasi User publik (dipakai saat Admin share plan / Copy Text / Copy Link / Mapping Idea).
+  // Wajib diisi jika Admin & User beda domain/project (mis. 2 project Cloudflare Pages):
+  //   Contoh: 'https://dashboard.folktrader.my.id'
+  // Jika kosong:
+  //   - Saat Admin dibuka di sub-path '/admin/' (GitHub Pages / 1 origin), otomatis diarahkan ke root User ('/').
+  //   - Saat preview lokal di '/dist/admin/', otomatis diarahkan ke '/dist/user/'.
+  USER_APP_URL: 'https://dashboard.folktrader.my.id',
   // UID Firebase Auth yang diizinkan mengakses panel Admin (selaras dengan firestore.rules)
   ADMIN_UID: 'Wj8Pqb0qqlZYWPorQAvVzMRg6p02',
   // Alias username -> email Firebase Auth (opsional, untuk login admin tanpa mengetik email penuh).
