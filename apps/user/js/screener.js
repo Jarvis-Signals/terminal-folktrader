@@ -903,6 +903,10 @@ function renderChartHeader(meta, quoteOrAnalysis) {
   }
 }
 
+const CHART_FONT_SIZE = 13;
+const CHART_FONT_FAMILY = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+const CHART_PRICE_SCALE_MIN_WIDTH = 84;
+
 function getChartThemeColors() {
   const isLight = document.documentElement.getAttribute('data-theme') === 'light';
   return isLight
@@ -914,9 +918,14 @@ function updateChartTheme() {
   if (!chartInstance) return;
   const c = getChartThemeColors();
   chartInstance.applyOptions({
-    layout: { background: { type: chartLwc.ColorType.Solid, color: c.bg }, textColor: c.text },
+    layout: {
+      background: { type: chartLwc.ColorType.Solid, color: c.bg },
+      textColor: c.text,
+      fontSize: CHART_FONT_SIZE,
+      fontFamily: CHART_FONT_FAMILY
+    },
     grid: { vertLines: { color: c.grid }, horzLines: { color: c.grid } },
-    rightPriceScale: { borderColor: c.border },
+    rightPriceScale: { borderColor: c.border, minimumWidth: CHART_PRICE_SCALE_MIN_WIDTH },
     timeScale: { borderColor: c.border }
   });
 }
@@ -1155,10 +1164,15 @@ async function renderCandlestickChart(candles, isIntraday) {
     chartInstance = LWC.createChart(dom.chartMount, {
       width: dom.chartMount.clientWidth || 640,
       height: dom.chartMount.clientHeight || 350,
-      layout: { background: { type: LWC.ColorType.Solid, color: colors.bg }, textColor: colors.text },
+      layout: {
+        background: { type: LWC.ColorType.Solid, color: colors.bg },
+        textColor: colors.text,
+        fontSize: CHART_FONT_SIZE,
+        fontFamily: CHART_FONT_FAMILY
+      },
       grid: { vertLines: { color: colors.grid }, horzLines: { color: colors.grid } },
       crosshair: { mode: LWC.CrosshairMode.Normal },
-      rightPriceScale: { borderColor: colors.border },
+      rightPriceScale: { borderColor: colors.border, minimumWidth: CHART_PRICE_SCALE_MIN_WIDTH },
       timeScale: { borderColor: colors.border, timeVisible: isIntraday, secondsVisible: false }
     });
 

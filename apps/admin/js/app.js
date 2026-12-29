@@ -2524,6 +2524,10 @@ function closeAddSignalModal() {
 // ========================================================
 // Chart Modal: Yahoo Finance OHLCV via Lightweight Charts v5
 // ========================================================
+const CHART_FONT_SIZE = 13;
+const CHART_FONT_FAMILY = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+const CHART_PRICE_SCALE_MIN_WIDTH = 84;
+
 function setShareChartButtonState({ disabled = false } = {}) {
   const btn = dom.shareChartBtn;
   if (!btn) return;
@@ -2879,7 +2883,8 @@ async function renderYahooChart() {
         background: { type: LWC.ColorType.Solid, color: bgColor },
         textColor,
         attributionLogo: true,
-        fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif"
+        fontSize: CHART_FONT_SIZE,
+        fontFamily: CHART_FONT_FAMILY
       },
       grid: {
         vertLines: { color: gridColor },
@@ -2887,6 +2892,7 @@ async function renderYahooChart() {
       },
       rightPriceScale: {
         borderColor,
+        minimumWidth: CHART_PRICE_SCALE_MIN_WIDTH,
         scaleMargins: { top: 0.1, bottom: 0.25 }
       },
       timeScale: {
@@ -5972,7 +5978,8 @@ async function captureChartShotForShare(snapshot, { showIndicators = true, visib
         background: { type: LWC.ColorType.Solid, color: bgColor },
         textColor,
         attributionLogo: true,
-        fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif"
+        fontSize: CHART_FONT_SIZE,
+        fontFamily: CHART_FONT_FAMILY
       },
       grid: {
         vertLines: { color: gridColor },
@@ -5980,6 +5987,7 @@ async function captureChartShotForShare(snapshot, { showIndicators = true, visib
       },
       rightPriceScale: {
         borderColor,
+        minimumWidth: CHART_PRICE_SCALE_MIN_WIDTH,
         scaleMargins: showIndicators ? { top: 0.1, bottom: 0.25 } : { top: 0.08, bottom: 0.08 }
       },
       timeScale: {
