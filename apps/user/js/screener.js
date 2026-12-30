@@ -170,14 +170,17 @@ let chartResizeObserver = null;
 let chartUx = null;
 let toastTimer = null;
 
-function showToast(message) {
+function showToast(message, durationMs = 2900) {
   if (!dom.toast) return;
   dom.toast.textContent = String(message || '');
   dom.toast.classList.add('show');
   if (toastTimer) clearTimeout(toastTimer);
+  const delayMs = Number.isFinite(Number(durationMs)) && Number(durationMs) > 0
+    ? Number(durationMs)
+    : 2900;
   toastTimer = setTimeout(() => {
     dom.toast?.classList.remove('show');
-  }, 2900);
+  }, delayMs);
 }
 
 function setStatus(msg) {
