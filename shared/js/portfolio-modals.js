@@ -176,7 +176,7 @@
   }
 
   window.FolkPortfolioUI = {
-    openTxModal({ type = "BUY", ticker = "", price = 75, lots = 1, sector = "Energy", onSubmit } = {}) {
+    openTxModal({ type = "BUY", ticker = "", price = "", lots = 1, sector = "Energy", onSubmit } = {}) {
       onSubmitCallback = onSubmit || null;
       const els = getEls();
       els.ticker.value = ticker;

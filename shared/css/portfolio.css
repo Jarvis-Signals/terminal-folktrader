@@ -436,3 +436,16 @@
 .tf-pf-main {
   padding: 14px;
 }
+
+/* HP: baris tabel menjadi kartu agar semua angka terlihat tanpa geser */
+@media (max-width: 640px) {
+  .tf-pf-tab { flex: 1; padding-left: 4px; padding-right: 4px; }
+  .tf-pf-table--cards, .tf-pf-table--cards tbody, .tf-pf-table--cards td { display: block; min-width: 0; }
+  .tf-pf-table.tf-pf-table--cards { width: 100%; min-width: 0; }
+  .tf-pf-table--cards thead { display: none; }
+  .tf-pf-table--cards tr { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; padding: 12px; border-bottom: 1px solid rgba(128, 128, 128, 0.2); }
+  .tf-pf-table.tf-pf-table--cards td { padding: 4px 0; border: 0; text-align: left; }
+  .tf-pf-table--cards td[colspan] { grid-column: 1 / -1; text-align: center; }
+  .tf-pf-table--cards td[data-label]:not([data-label=""])::before { content: attr(data-label); display: block; font-size: 11px; opacity: 0.65; }
+  .tf-pf-table--cards .tf-act-group { justify-content: flex-start; }
+}

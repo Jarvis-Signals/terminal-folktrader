@@ -6,9 +6,7 @@
   const fmtNum = (n) => Math.round(Number(n) || 0).toLocaleString("id-ID");
   const fmtIDR = (n) => "Rp " + fmtNum(n);
 
-  const DEFAULT_POSITIONS = [
-    { ticker: "HUMI", lots: 1, avgPrice: 75, lastPrice: 75, sector: "Energy", haircutPct: 100 }
-  ];
+  const REFRESH_MS = 60 * 1000;
 
   const state = {
     activeTab: "stockList",
@@ -26,10 +24,13 @@
     try {
       const savedPos = JSON.parse(localStorage.getItem(LS_POS_KEY) || "null");
       const savedTx = JSON.parse(localStorage.getItem(LS_TX_KEY) || "null");
-      state.positions = Array.isArray(savedPos) ? savedPos : [...DEFAULT_POSITIONS];
       state.txHistory = Array.isArray(savedTx) ? savedTx : [];
+      // Posisi contoh versi lama: HUMI haircut 100% tanpa transaksi
+      const hasHumiTx = state.txHistory.some((t) => t.ticker === "HUMI");
+      state.positions = (Array.isArray(savedPos) ? savedPos : [])
+        .filter((p) => hasHumiTx || !(p.ticker === "HUMI" && p.haircutPct === 100));
     } catch {
-      state.positions = [...DEFAULT_POSITIONS];
+      state.positions = [];
       state.txHistory = [];
     }
   }
@@ -54,7 +55,7 @@
         state.positions.push({
           ticker: cleanTicker,
           lots,
-          avgPrice: Math.round(totalBuy / (lots * LOT_SIZE)),
+          avgPrice: totalBuy / (lots * LOT_SIZE),
           lastPrice: price,
           sector,
           haircutPct: 0
@@ -63,9 +64,8 @@
         const cur = state.positions[idx];
         const prevCost = cur.lots * LOT_SIZE * cur.avgPrice;
         const newLots = cur.lots + lots;
-        cur.avgPrice = Math.round((prevCost + totalBuy) / (newLots * LOT_SIZE));
+        cur.avgPrice = (prevCost + totalBuy) / (newLots * LOT_SIZE);
         cur.lots = newLots;
-        cur.lastPrice = price;
         if (sector) cur.sector = sector;
       }
     } else if (type === "SELL") {
@@ -78,7 +78,6 @@
       const costBasis = lots * LOT_SIZE * cur.avgPrice;
       realizedPnL = Math.round(netSell - costBasis);
       cur.lots -= lots;
-      cur.lastPrice = price;
       if (cur.lots === 0) state.positions.splice(idx, 1);
     }
 
@@ -109,15 +108,23 @@
   }
 
   async function refreshLivePrices() {
-    if (typeof state.fetchQuote !== "function") return;
+    if (typeof state.fetchQuote !== "function" || !state.positions.length) return;
+    const failed = [];
     await Promise.all(
       state.positions.map(async (p) => {
         try {
           const q = await state.fetchQuote(`${p.ticker}.JK`);
-          if (q?.price) p.lastPrice = q.price;
-        } catch {}
+          if (q?.price > 0) p.lastPrice = q.price;
+          else failed.push(p.ticker);
+        } catch {
+          failed.push(p.ticker);
+        }
       })
     );
+    const time = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
+    state.priceStatus = failed.length
+      ? `Harga gagal diperbarui: ${failed.join(", ")}`
+      : `Harga ${time} (Yahoo, bisa delay)`;
     saveLocalData();
     render();
   }
@@ -128,6 +135,7 @@
     } else {
       applyLocalTransaction(payload);
       render();
+      refreshLivePrices();
     }
   }
 
@@ -148,6 +156,8 @@
     const totalRealized = state.txHistory.reduce((s, t) => s + (t.realizedPnL || 0), 0);
     const qtyLabel = state.viewMode === "lot" ? "Lot Balance" : "Shares Balance";
 
+    const scrollX = [".tf-pf-table-wrap", ".tf-pf-tabs"].map((sel) => [sel, root.querySelector(sel)?.scrollLeft || 0]);
+
     root.innerHTML = `
       <div class="tf-pf-card">
         <div class="tf-pf-tabs">
@@ -164,6 +174,7 @@
               state.activeTab === "performance" ? "Portfolio Performance" :
               state.activeTab === "gnl" ? "Realized Gain / Loss" : "Sector Allocation"
             }</h3>
+            <span class="tf-sub">${state.priceStatus || ""}</span>
           </div>
           <div class="tf-pf-toolbar-right">
             ${state.activeTab === "stockList" ? `
@@ -178,7 +189,7 @@
 
         ${state.activeTab === "stockList" ? `
           <div class="tf-pf-table-wrap">
-            <table class="tf-pf-table">
+            <table class="tf-pf-table tf-pf-table--cards">
               <thead>
                 <tr>
                   <th>Stock</th>
@@ -200,24 +211,24 @@
                   const qty = state.viewMode === "lot" ? r.lots : r.shares;
                   return `
                     <tr>
-                      <td>
+                      <td data-label="">
                         <div class="tf-ticker-cell">
                           <div class="tf-ticker-badge">${r.ticker.slice(0, 2)}</div>
                           <div><strong>${r.ticker}</strong><span class="tf-sub">${r.sector || "IDX"}</span></div>
                         </div>
                       </td>
-                      <td><span class="${pnlClass}">${fmtNum(r.lastPrice)}</span><span class="tf-sub">${fmtNum(r.avgPrice)}</span></td>
-                      <td><strong>${fmtNum(qty)}</strong><span class="tf-sub">${fmtNum(qty)}</span></td>
-                      <td><strong>${fmtNum(r.marketValue)}</strong><span class="tf-sub">${fmtNum(r.investedValue)}</span></td>
-                      <td class="${pnlClass}"><strong>${sign}${fmtNum(r.unrealizedPnL)}</strong><span class="tf-sub ${pnlClass}">${sign}${r.unrealizedPct.toFixed(2)}%</span></td>
-                      <td><strong>${r.haircutPct || 0}%</strong><span class="tf-sub">${fmtNum(r.haircutValue)}</span></td>
-                      <td class="center">
+                      <td data-label="Last / Avg"><span class="${pnlClass}">${fmtNum(r.lastPrice)}</span><span class="tf-sub">${fmtNum(r.avgPrice)}</span></td>
+                      <td data-label="Saldo"><strong>${fmtNum(qty)}</strong><span class="tf-sub">${state.viewMode === "lot" ? `${fmtNum(r.shares)} lembar` : `${fmtNum(r.lots)} lot`}</span></td>
+                      <td data-label="Market / Invested"><strong>${fmtNum(r.marketValue)}</strong><span class="tf-sub">${fmtNum(r.investedValue)}</span></td>
+                      <td data-label="Unrealized P&L" class="${pnlClass}"><strong>${sign}${fmtNum(r.unrealizedPnL)}</strong><span class="tf-sub ${pnlClass}">${sign}${r.unrealizedPct.toFixed(2)}%</span></td>
+                      <td data-label="Haircut"><strong>${r.haircutPct || 0}%</strong><span class="tf-sub">${fmtNum(r.haircutValue)}</span></td>
+                      <td data-label="" class="center">
                         <div class="tf-act-group">
                           <button class="tf-btn-sm tf-btn-sell" data-sell="${r.ticker}">Sell</button>
                           <button class="tf-btn-sm tf-btn-buy" data-buy="${r.ticker}">Buy</button>
                         </div>
                       </td>
-                      <td class="center"><button class="tf-btn-sm tf-btn-share" data-share="${r.ticker}">Share</button></td>
+                      <td data-label="" class="center"><button class="tf-btn-sm tf-btn-share" data-share="${r.ticker}">Share</button></td>
                     </tr>`;
                 }).join("")}
               </tbody>
@@ -236,19 +247,19 @@
 
         ${state.activeTab === "gnl" ? `
           <div class="tf-pf-table-wrap">
-            <table class="tf-pf-table">
+            <table class="tf-pf-table tf-pf-table--cards">
               <thead><tr><th>Ticker</th><th>Type</th><th>Lots</th><th>Price</th><th>Realized P&L</th><th>Date</th></tr></thead>
               <tbody>
                 ${state.txHistory.length === 0 ? `
                   <tr><td colspan="6" class="center" style="padding:28px;color:#8b949e;">Belum ada riwayat transaksi.</td></tr>
                 ` : state.txHistory.map((tx) => `
                   <tr>
-                    <td><strong>${tx.ticker}</strong></td>
-                    <td class="${tx.type === "BUY" ? "tf-pos" : "tf-neg"}">${tx.type}</td>
-                    <td>${tx.lots}</td>
-                    <td>${fmtNum(tx.price)}</td>
-                    <td class="${tx.realizedPnL > 0 ? "tf-pos" : tx.realizedPnL < 0 ? "tf-neg" : "tf-neu"}">${tx.type === "SELL" ? fmtIDR(tx.realizedPnL) : "-"}</td>
-                    <td>${new Date(tx.createdAt).toLocaleDateString("id-ID")}</td>
+                    <td data-label=""><strong>${tx.ticker}</strong></td>
+                    <td data-label="Tipe" class="${tx.type === "BUY" ? "tf-pos" : "tf-neg"}">${tx.type}</td>
+                    <td data-label="Lot">${tx.lots}</td>
+                    <td data-label="Harga">${fmtNum(tx.price)}</td>
+                    <td data-label="Realized P&L" class="${tx.realizedPnL > 0 ? "tf-pos" : tx.realizedPnL < 0 ? "tf-neg" : "tf-neu"}">${tx.type === "SELL" ? fmtIDR(tx.realizedPnL) : "-"}</td>
+                    <td data-label="Tanggal">${new Date(tx.createdAt).toLocaleDateString("id-ID")}</td>
                   </tr>`).join("")}
               </tbody>
             </table>
@@ -273,6 +284,8 @@
             </div>`;
         })() : ""}
       </div>`;
+
+    scrollX.forEach(([sel, x]) => { const el = root.querySelector(sel); if (el) el.scrollLeft = x; });
 
     root.querySelectorAll(".tf-pf-tab").forEach((b) => { b.onclick = () => { state.activeTab = b.dataset.tab; render(); }; });
     root.querySelectorAll(".tf-switch button").forEach((b) => { b.onclick = () => { state.viewMode = b.dataset.mode; render(); }; });
@@ -323,6 +336,18 @@
       render();
       refreshLivePrices();
     },
-    refresh: refreshLivePrices
+    refresh: refreshLivePrices,
+    setQuoteSource(fetchQuote) {
+      state.fetchQuote = fetchQuote;
+      refreshLivePrices();
+      setInterval(() => { if (!document.hidden) refreshLivePrices(); }, REFRESH_MS);
+      document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshLivePrices(); });
+    }
   };
+
+  // Sinkron antar tab agar refresh harga tidak menimpa transaksi dari tab lain
+  window.addEventListener("storage", () => {
+    loadLocalData();
+    render();
+  });
 })();

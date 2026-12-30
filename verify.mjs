@@ -1,4 +1,4 @@
-// Cek integritas build: isi dist/ harus identik (SHA-256) dengan baseline.sha256 (v1.5.6-r9).
+// Cek integritas build: isi dist/ harus identik (SHA-256) dengan baseline.sha256 (v1.5.6-r11).
 // Setelah kamu mengubah kode, file yang diubah memang akan dilaporkan BEDA.
 import { readFileSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
