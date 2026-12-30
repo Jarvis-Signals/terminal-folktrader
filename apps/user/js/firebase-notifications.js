@@ -12,6 +12,22 @@ function getTokensCollectionName() {
   return String(CONFIG.FIREBASE_FCM_TOKENS_COLLECTION || DEFAULT_TOKENS_COL).trim() || DEFAULT_TOKENS_COL;
 }
 
+let foregroundBound = false;
+
+// PushManager butuh service worker yang sudah aktif
+function waitForActivation(swReg) {
+  const worker = swReg.installing || swReg.waiting;
+  if (swReg.active || !worker) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Service worker notifikasi tidak aktif.')), 15000);
+    worker.addEventListener('statechange', () => {
+      if (worker.state !== 'activated') return;
+      clearTimeout(timer);
+      resolve();
+    });
+  });
+}
+
 export async function enableNewSignalPushNotifications(onForegroundMessage) {
   if (!('Notification' in window) || !('serviceWorker' in navigator)) {
     return { ok: false, error: 'Browser tidak mendukung push notification.' };
@@ -27,7 +43,9 @@ export async function enableNewSignalPushNotifications(onForegroundMessage) {
     return { ok: false, error: 'Izin notifikasi ditolak oleh pengguna.' };
   }
 
-  const swReg = await navigator.serviceWorker.register('./firebase-messaging-sw.js');
+  // Scope terpisah agar tidak menimpa sw.js (PWA)
+  const swReg = await navigator.serviceWorker.register('./firebase-messaging-sw.js', { scope: './fcm-push/' });
+  await waitForActivation(swReg);
   const app = await ensureFirebaseApp();
   const ver = getSdkVersion();
   const messagingMod = await import(`https://www.gstatic.com/firebasejs/${ver}/firebase-messaging.js`);
@@ -55,7 +73,8 @@ export async function enableNewSignalPushNotifications(onForegroundMessage) {
     { merge: true }
   );
 
-  if (typeof onForegroundMessage === 'function') {
+  if (typeof onForegroundMessage === 'function' && !foregroundBound) {
+    foregroundBound = true;
     messagingMod.onMessage(messaging, (payload) => {
       onForegroundMessage(payload);
     });

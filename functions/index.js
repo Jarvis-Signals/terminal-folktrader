@@ -29,38 +29,34 @@ exports.notifyOnNewSignal = onDocumentCreated('signals/{signalId}', async (event
 
   if (tokens.length === 0) return;
 
+  // Data-only: notifikasi ditampilkan oleh service worker (mencegah dobel)
   const message = {
-    tokens,
-    notification: {
-      title: `Sinyal Baru: ${ticker}`,
-      body: detailParts || 'Sinyal baru telah ditambahkan. Buka terminal untuk detailnya.'
-    },
     data: {
+      title: `Sinyal Baru: ${ticker}`,
+      body: detailParts || 'Sinyal baru telah ditambahkan. Buka terminal untuk detailnya.',
       signalId: event.params.signalId,
       ticker,
       url: './'
-    }
+    },
+    webpush: { headers: { Urgency: 'high' } }
   };
 
-  const response = await admin.messaging().sendEachForMulticast(message);
+  const invalidCodes = [
+    'messaging/invalid-registration-token',
+    'messaging/registration-token-not-registered'
+  ];
+  const tokensCol = admin.firestore().collection('fcm_tokens');
 
-  // Bersihkan token yang sudah tidak valid / kedaluwarsa
-  const deletePromises = [];
-  response.responses.forEach((res, idx) => {
-    if (!res.success) {
-      const code = res.error?.code;
-      if (
-        code === 'messaging/invalid-registration-token' ||
-        code === 'messaging/registration-token-not-registered'
-      ) {
-        deletePromises.push(
-          admin.firestore().collection('fcm_tokens').doc(tokens[idx]).delete()
-        );
-      }
-    }
-  });
+  // Batas sendEachForMulticast: 500 token per panggilan
+  for (let i = 0; i < tokens.length; i += 500) {
+    const batch = tokens.slice(i, i + 500);
+    const response = await admin.messaging().sendEachForMulticast({ ...message, tokens: batch });
 
-  if (deletePromises.length > 0) {
-    await Promise.all(deletePromises);
+    // Bersihkan token yang sudah tidak valid / kedaluwarsa
+    await Promise.all(
+      response.responses.map((res, idx) =>
+        !res.success && invalidCodes.includes(res.error?.code) ? tokensCol.doc(batch[idx]).delete() : null
+      )
+    );
   }
 });

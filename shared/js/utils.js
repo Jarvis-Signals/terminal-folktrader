@@ -2743,7 +2743,10 @@ export function registerIdxHolidaysYear(year, holidays, source = 'snapshot-lokal
 }
 
 export function getIdxHolidayInfo(ymd) {
-  return IDX_HOLIDAYS_BY_DATE.get(String(ymd || '').trim()) || null;
+  const key = String(ymd || '').trim();
+  // 31 Desember selalu libur bursa walau bukan tanggal merah
+  const yearEnd = key.endsWith('-12-31') ? { date: key, day: '', name: 'Libur Bursa Akhir Tahun', type: 'exchange' } : null;
+  return IDX_HOLIDAYS_BY_DATE.get(key) || yearEnd;
 }
 
 export function findNextIdxTradingDay(ymd) {
@@ -2754,7 +2757,7 @@ export function findNextIdxTradingDay(ymd) {
     const dow = dt.getUTCDay();
     const nextYmd = formatYmdFromParts(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate());
     if (dow === 0 || dow === 6) continue;
-    if (IDX_HOLIDAYS_BY_DATE.has(nextYmd)) continue;
+    if (getIdxHolidayInfo(nextYmd)) continue;
     const dayName = DAY_NAMES_ID[dow] || '';
     const dateLabel = `${dt.getUTCDate()} ${MONTH_NAMES_ID[dt.getUTCMonth()] || ''} ${dt.getUTCFullYear()}`;
     return { ymd: nextYmd, daysAhead: offset, dayName, dateLabel };
@@ -2781,7 +2784,7 @@ export function getIdxMarketStatus(nowMs = Date.now()) {
   const timeWib = `${hh}:${mm} WIB`;
   const hasHolidayData = IDX_HOLIDAY_LOADED_YEARS.has(year);
   const disclaimer = hasHolidayData
-    ? 'Jadwal reguler BEI (WIB) • Deteksi libur nasional & cuti bersama aktif (data tahunan lokal + cache). Penutupan khusus BEI/OJK tetap mengacu pengumuman resmi BEI.'
+    ? 'Jadwal reguler BEI (WIB) • Deteksi libur nasional & cuti bersama aktif (API tanggalmerah + data lokal). Penutupan khusus BEI/OJK tetap mengacu pengumuman resmi BEI.'
     : 'Jadwal reguler BEI (WIB) — memuat data libur nasional & cuti bersama...';
 
   const holiday = getIdxHolidayInfo(ymd);
@@ -2805,7 +2808,7 @@ export function getIdxMarketStatus(nowMs = Date.now()) {
   if (holiday) {
     const nextTd = findNextIdxTradingDay(ymd);
     const nextDesc = nextTd.dateLabel ? `${nextTd.dayName}, ${nextTd.dateLabel}` : nextTd.dayName;
-    const kindLabel = holiday.type === 'leave' ? 'Cuti Bersama' : 'Libur Nasional';
+    const kindLabel = { leave: 'Cuti Bersama', exchange: 'Libur Bursa' }[holiday.type] || 'Libur Nasional';
     return {
       code: 'holiday',
       shortLabel: 'IDX Libur',

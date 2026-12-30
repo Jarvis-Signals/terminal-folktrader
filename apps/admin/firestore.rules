@@ -83,8 +83,13 @@ service cloud.firestore {
     }
 
     match /fcm_tokens/{tokenId} {
-      allow create, update: if request.resource.data.token == tokenId
-                            && request.resource.data.enabled is bool;
+      allow create, update: if tokenId.size() >= 100 && tokenId.size() <= 400
+                            && request.resource.data.keys().hasOnly(['token', 'enabled', 'userAgent', 'updatedAt'])
+                            && request.resource.data.token == tokenId
+                            && request.resource.data.enabled is bool
+                            && request.resource.data.userAgent is string
+                            && request.resource.data.userAgent.size() <= 120
+                            && request.resource.data.updatedAt is int;
       allow read, delete: if false;
     }
   }

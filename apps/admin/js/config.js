@@ -63,7 +63,7 @@ export const CONFIG = {
   CHECK_DAY_HIGH_WHEN_NO_START: true, // Untuk sinyal tanpa StartDate, ikut cek High/Low hari ini
   IDX_MARKET_OPEN_HOUR_WIB: 9,        // Jam buka bursa IDX (WIB) untuk batas awal pembacaan hit entry/TP/SL
   IDX_MARKET_OPEN_MINUTE_WIB: 0,      // Menit buka bursa IDX (WIB)
-  IDX_HOLIDAYS_API_URL: '',           // Opsional URL JSON tahunan remote (mis. 'https://tanggalmerah.upset.dev/{year}.json'); kosong = pakai snapshot lokal ./data/holidays/{year}.json
+  IDX_HOLIDAYS_API_URL: 'https://tanggalmerah.upset.dev/api/holidays?year={year}', // Digabung dengan ./data/holidays/{year}.json
   ENTRY_REQUIRE_BREAK_ONE_TICK: true, // Validasi Entry (Buy 1/2/3): wajib tembus 1 tick di bawah area Entry (fraksi BEI untuk IDX)
   TP_REQUIRE_BREAK_ONE_TICK: true,    // Validasi TP (TP 1/2/3): wajib tembus 1 tick di atas area TP (fraksi BEI untuk IDX)
 
