@@ -100,7 +100,7 @@ function getFirebaseErrorMessage(err, fallback = 'Operasi Firebase gagal') {
   return err?.message || fallback;
 }
 
-async function ensureFirebaseApp() {
+export async function ensureFirebaseApp() {
   if (!isFirebaseConfigComplete()) {
     throw new Error('FIREBASE_CONFIG di js/config.js belum lengkap');
   }
@@ -118,7 +118,7 @@ async function ensureFirebaseApp() {
   return fbAppPromise;
 }
 
-async function loadFirestoreSdk() {
+export async function loadFirestoreSdk() {
   if (!firestoreSdkPromise) {
     firestoreSdkPromise = (async () => {
       const ver = getSdkVersion();
