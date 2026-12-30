@@ -19,6 +19,12 @@ Dokumen ini merangkum perubahan utama hingga **v1.5.6** dan langkah deploy untuk
 * **Baseline Integritas (`baseline.sha256`, `verify.mjs`):** Seluruh hash SHA-256 diperbarui mengikuti seluruh output `dist/user` & `dist/admin` terbaru (`npm run verify` → 89/89 file identik).
 * **GitHub Ready (`.gitignore`, `.github/workflows/`):** Menambahkan `_site/` ke `.gitignore`; workflow `pages.yml` otomatis membangun `dist/user` ke `/` dan `dist/admin` ke `/admin/` lengkap dengan `.nojekyll`, sementara `hitat-tests.yml` memvalidasi sintaks Python/Bash/Node.js.
 
+## Pembaruan Patch Stabilitas (`r6`)
+* **Mapping Idea Updates (`shared/js/idea-updates.js`):** Menambahkan validasi batas ukuran dokumen Firestore (`1 MiB`) & total batch (`9,5 MiB`) sebelum koneksi, properti `retry: null` pada state awal `active`, guard anti-submit ganda (`save.disabled`), pengecekan `ctx === active` di `finally`, serta pesan error validasi spesifik di `saveGallery()` dan `form.onsubmit`.
+* **Evaluasi Sinyal & AutoBEP (`shared/js/utils.js`):** Menyelaraskan prioritas `parseStartTimestampSec` (`StartDate` → `Period` → `createdAt`), mencegah kebocoran `hitTargetsMap` pasca-SL dengan pencatatan kronologis (`seedHitTargetsChronologically`), memindahkan `nextTarget`/`distanceToTpPct` ke dalam `buildExtras`, mematikan `autoBepActive` pada hasil `Hit Stoploss` non-BEP, serta membersihkan `IDX_HOLIDAY_SOURCE_LABEL` dan komentar `'Hit Stoploss'`.
+* **Stock Screener Admin & User (`apps/admin/js/screener.js`, `apps/user/js/screener.js`):** Guard `PointerEvent` pada `openAuthModal`, parameter durasi opsional `showToast(message, durationMs = 2900)`, penyeragaman helper `FLAG_DEFS`, konsistensi otorisasi `isScreenerAdminAuthed()`, serta guard `scanRunSeq` pasca-logout agar cache/UI tidak tertimpa.
+* **Service Worker & GitHub Ready (`shared/sw.js`, `baseline.sha256`, `.gitignore`, `.github/workflows/`):** Bump `CACHE_NAME` ke `dti-shell-v1.5.6-r6`, sinkronisasi ulang seluruh hash `baseline.sha256`, serta kelengkapan workflow GitHub Pages (`pages.yml`) dan verifikasi sintaks (`hitat-tests.yml`).
+
 ## Checklist Deploy Wajib
 1. **Build Frontend**
    ```bash
