@@ -5,7 +5,14 @@ import { ensureFirestore, getGlobalIdeasCollectionName } from './mapping-idea-fi
 import { showConfirmDialog } from './confirm-dialog.js';
 
 const MAX_IMAGES = 6; // per sekali simpan (batch Firestore maks 10 MiB)
-let active = { key: '', box: null, gallery: null, stop: null, resetPicker: null };
+const MAX_DOC_BYTES = 1048576 - 4096; // batas dokumen Firestore 1 MiB dikurangi margin overhead
+const MAX_BATCH_BYTES = Math.floor(9.5 * 1024 * 1024); // batas batch 10 MiB dikurangi margin overhead
+const textEncoder = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
+const byteLength = (str) => {
+  const s = String(str || '');
+  return textEncoder ? textEncoder.encode(s).length : new Blob([s]).size;
+};
+let active = { key: '', box: null, gallery: null, stop: null, resetPicker: null, retry: null };
 
 // Teks selalu lewat textContent (aman dari XSS)
 const el = (tag, props = {}, ...kids) => {
@@ -36,24 +43,52 @@ export const clipboardImages = (data) => {
 
 // Simpan atomik: 1 gambar = 1 dokumen, catatan menempel di dokumen pertama
 async function writeEntries(ideaId, kind, note, images) {
+  const imgArr = Array.isArray(images) ? images : [];
+  const list = imgArr.length ? imgArr : [''];
+  const baseOverhead = byteLength(String(ideaId)) + byteLength(kind) + 512;
+  let totalBytes = 0;
+
+  for (let idx = 0; idx < list.length; idx++) {
+    const imageDataUrl = String(list[idx] || '');
+    const noteText = idx ? '' : String(note || '');
+    const docBytes = byteLength(imageDataUrl) + byteLength(noteText) + baseOverhead;
+    if (docBytes > MAX_DOC_BYTES) {
+      const err = new Error(`Gambar ke-${idx + 1} melebihi batas 1 MiB Firestore. Kurangi ukuran/kualitas gambar.`);
+      err.isValidationError = true;
+      throw err;
+    }
+    totalBytes += docBytes;
+  }
+
+  if (totalBytes > MAX_BATCH_BYTES) {
+    const mb = (totalBytes / (1024 * 1024)).toFixed(1);
+    const err = new Error(`Total ukuran (${mb} MiB) melebihi batas batch Firestore. Kurangi jumlah gambar.`);
+    err.isValidationError = true;
+    throw err;
+  }
+
   const { sdk, db } = await ensureFirestore();
   const col = colRef(sdk, db, ideaId);
   const batch = sdk.writeBatch(db);
   const createdAtMs = Date.now();
   const groupId = sdk.doc(col).id; // penanda unik per sekali simpan
-  (images.length ? images : ['']).forEach((imageDataUrl, idx) =>
+  list.forEach((imageDataUrl, idx) =>
     batch.set(sdk.doc(col), { kind, note: idx ? '' : note, imageDataUrl, createdAtMs, idx, groupId }));
   await batch.commit();
 }
 
 // Gambar tambahan dari Compose; gagal di sini tidak menggagalkan ide
 export async function saveGallery(ideaId, images, toast) {
-  if (!images.length) return;
+  if (!images?.length) return;
   try {
     await writeEntries(ideaId, 'gallery', '', images);
   } catch (err) {
     console.warn('Gallery:', err);
-    toast?.('Ide tersimpan, tapi gambar tambahan gagal. Ulangi lewat Edit.');
+    toast?.(
+      err?.isValidationError
+        ? `Ide tersimpan, tapi gagal: ${err.message}`
+        : 'Ide tersimpan, tapi gambar tambahan gagal. Ulangi lewat Edit.'
+    );
   }
 }
 
@@ -402,6 +437,7 @@ async function build(ctx, ideaId, opts) {
 
   form.onsubmit = async (e) => {
     e.preventDefault();
+    if (save.disabled) return;
     if (picker.busy()) return toast?.('Tunggu gambar selesai diproses');
     const images = picker.get();
     if (!note.value.trim() && !images.length) return toast?.('Isi catatan atau gambar dulu');
@@ -417,10 +453,12 @@ async function build(ctx, ideaId, opts) {
       toast?.('Update ditambahkan');
     } catch (err) {
       console.warn('Idea updates (simpan):', err);
-      toast?.('Gagal menyimpan. Cek rules & login Admin');
+      toast?.(err?.isValidationError ? err.message : 'Gagal menyimpan. Cek rules & login Admin');
     } finally {
-      save.disabled = note.readOnly = false;
-      picker.setLocked(false);
+      if (ctx === active) {
+        save.disabled = note.readOnly = false;
+        picker.setLocked(false);
+      }
     }
   };
   ctx.box.append(form);
