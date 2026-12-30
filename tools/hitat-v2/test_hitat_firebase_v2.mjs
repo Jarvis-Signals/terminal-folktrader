@@ -411,6 +411,12 @@ function loadFirebaseHarness(zip, fbEntry, utils) {
     nowMs = FIXED_NOW_MS
   }) {
     const ops = [];
+    const recapOps = [];
+    const recapRef = { path: `recap/${docId}` };
+    const tx = {
+      set: (ref, data, opts) =>
+        (ref === recapRef ? recapOps : ops).push({ type: 'set', ref, data, opts })
+    };
     const diffCalls = [];
     const auditCalls = [];
 
@@ -453,6 +459,10 @@ function loadFirebaseHarness(zip, fbEntry, utils) {
       sigRef,
       user,
       ops,
+      tx,
+      recapRef,
+      isClosedStatus: utils.isClosedStatus || ((st) => st === 'Target Archived' || st === 'Hit Stoploss'),
+      toRecapDoc: (doc) => ({ ...doc }),
       Date: MockDate,
       Number,
       String,
@@ -476,6 +486,7 @@ function loadFirebaseHarness(zip, fbEntry, utils) {
         data: toLocal(op.data),
         opts: toLocal(op.opts)
       })),
+      recapOps: recapOps.map((op) => toLocal(op.data)),
       diffCalls,
       auditCalls
     };
@@ -867,12 +878,13 @@ describe('firebase-client.js - skema HitAtSource & reuse mergedForRecap', () => 
       }
     });
 
-    it(`[${label}] blok penulisan recap sesudah if (!alreadyClosedSame) tetap memakai mergedForRecap`, () => {
-      assert.match(
-        h.afterBlock,
-        /\bmergedForRecap\b/,
-        `[${label}] mergedForRecap tidak ditemukan sesudah blok if (!alreadyClosedSame); cek sinkronisasi koleksi recap.`
-      );
+    it(`[${label}] recap ditulis dari mergedForRecap di dalam blok transaksi`, () => {
+      const res = h.runSyncBlock({
+        existing: { Ticker: 'ADRO', Status: 'Ongoing', Tab: 'Active', auditLog: [] },
+        item: { id: 'sig_adro_1', Status: 'Target Archived', Tab: 'Archived', HitReason: 'TP', HitAt: 1, HitAtSource: 'candle_1d' }
+      });
+      assert.equal(res.recapOps.length, 1);
+      assert.deepEqual(res.recapOps[0], res.state.mergedForRecap);
     });
   }
 });

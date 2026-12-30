@@ -9,9 +9,11 @@
  */
 import { registerIdxHolidaysYear } from './utils.js';
 
-const CACHE_KEY = 'dti_idx_holidays_cache_v2';
+const CACHE_KEY = 'dti_idx_holidays_cache_v3';
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 6000;
+// Respons API dianggap lengkap bila memuat minimal sekian tanggal setahun
+const MIN_COMPLETE_ENTRIES = 15;
 
 function normalizeHolidayPayload(year, raw) {
   // Snapshot lokal: { year, holidays }. API tanggalmerah: { success, data, meta }.
@@ -24,7 +26,7 @@ function normalizeHolidayPayload(year, raw) {
         date: String(h.date).trim(),
         day: String(h.day || '').trim(),
         name: String(h.name || 'Hari Libur Nasional').trim(),
-        type: h.type === 'leave' ? 'leave' : 'holiday'
+        type: h.type === 'leave' || h.type === 'exchange' ? h.type : 'holiday'
       }))
   };
 }
@@ -101,8 +103,10 @@ export async function ensureIdxHolidaysLoaded({
         useRemote ? fetchHolidayList(yr, remoteUrl) : []
       ]);
 
-      // Gabung per tanggal (API menimpa lokal) agar respons API yang tidak lengkap tidak menghapus libur
-      const merged = [...new Map([...local, ...remote].map((h) => [h.date, h])).values()];
+      // API lengkap = acuan (libur yang dibatalkan ikut hilang); hanya libur khusus bursa (type 'exchange') dari lokal yang dipertahankan.
+      // API tidak lengkap / gagal = digabung dengan lokal.
+      const base = remote.length >= MIN_COMPLETE_ENTRIES ? local.filter((h) => h.type === 'exchange') : local;
+      const merged = [...new Map([...base, ...remote].map((h) => [h.date, h])).values()];
       if (merged.length === 0) return;
 
       const source = remote.length ? new URL(remoteUrl).hostname : 'snapshot-lokal';

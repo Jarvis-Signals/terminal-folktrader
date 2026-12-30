@@ -23,6 +23,7 @@ export const CONFIG = {
   // =========================================================================
   DATA_BACKEND: 'firebase',
   FIREBASE_SDK_VERSION: '10.14.1',
+  FIREBASE_APPCHECK_SITE_KEY: '', // Site key reCAPTCHA Enterprise (kosong = App Check nonaktif)
   FIREBASE_SIGNALS_COLLECTION: 'signals',
   FIREBASE_VAPID_KEY: 'BILpfHhQ-0t1gQ6fzgovIyAyhQd59E095nyC711Fdj6V5SQ6MskVieqJrbOtP1h6iatNhllYZKMrjRqaAkrrVxQ',
   FIREBASE_FCM_TOKENS_COLLECTION: 'fcm_tokens',

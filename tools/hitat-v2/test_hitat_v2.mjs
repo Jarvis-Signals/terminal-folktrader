@@ -718,7 +718,7 @@ describe('evaluateTargetStatus integration', () => {
       ]
     });
     const resSameDay = evaluateTargetStatus(item, sameDayOnly, null, {});
-    assert.equal(resSameDay.status, 'Active');
+    assert.equal(resSameDay.status, 'Ongoing');
     assert.equal(resSameDay.hitAtSource, null);
 
     const withNextDay = baseQuote({

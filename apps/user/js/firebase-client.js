@@ -1,4 +1,5 @@
 import { CONFIG } from './config.js';
+import { withAppCheck } from './firebase-appcheck.js';
 import {
   normalizeSignalStatus,
   parsePrice,
@@ -109,7 +110,7 @@ export async function ensureFirebaseApp() {
       const ver = getSdkVersion();
       const appMod = await import(`https://www.gstatic.com/firebasejs/${ver}/firebase-app.js`);
       const apps = typeof appMod.getApps === 'function' ? appMod.getApps() : [];
-      return apps.length > 0 ? appMod.getApp() : appMod.initializeApp(CONFIG.FIREBASE_CONFIG);
+      return withAppCheck(apps.length > 0 ? appMod.getApp() : appMod.initializeApp(CONFIG.FIREBASE_CONFIG));
     })().catch((err) => {
       fbAppPromise = null;
       throw err;

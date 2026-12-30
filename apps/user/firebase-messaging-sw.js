@@ -14,8 +14,8 @@ const messaging = firebase.messaging();
 
 self.addEventListener('install', () => self.skipWaiting());
 
-messaging.onBackgroundMessage(({ data = {} }) =>
-  self.registration.showNotification(data.title || 'Sinyal Baru!', {
+messaging.onBackgroundMessage(({ data = {}, notification }) =>
+  notification ? undefined : self.registration.showNotification(data.title || 'Sinyal Baru!', {
     body: data.body || 'Cek detail sinyal terbaru di Terminal.',
     icon: './icons/icon-192.png',
     tag: data.signalId || undefined,

@@ -2735,7 +2735,7 @@ export function registerIdxHolidaysYear(year, holidays, source = 'snapshot-lokal
         date: d,
         day: String(h?.day || '').trim(),
         name: String(h?.name || 'Hari Libur Nasional').trim(),
-        type: h?.type === 'leave' ? 'leave' : 'holiday'
+        type: h?.type === 'leave' || h?.type === 'exchange' ? h.type : 'holiday'
       });
     }
   }

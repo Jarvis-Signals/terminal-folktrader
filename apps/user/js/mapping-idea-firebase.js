@@ -1,4 +1,5 @@
 import { CONFIG } from './config.js';
+import { withAppCheck } from './firebase-appcheck.js';
 
 const DEFAULT_SDK_VERSION = '10.14.1';
 const DEFAULT_COL = 'global_ideas';
@@ -47,7 +48,7 @@ async function ensureApp() {
     const v = getSdkVersion();
     fbAppPromise = import(`https://www.gstatic.com/firebasejs/${v}/firebase-app.js`).then((mod) => {
       const existing = mod.getApps().find((a) => a.name === '[DEFAULT]');
-      return existing || mod.initializeApp(CONFIG.FIREBASE_CONFIG);
+      return withAppCheck(existing || mod.initializeApp(CONFIG.FIREBASE_CONFIG));
     }).catch((err) => {
       fbAppPromise = null; // gagal: boleh dicoba lagi
       throw err;
