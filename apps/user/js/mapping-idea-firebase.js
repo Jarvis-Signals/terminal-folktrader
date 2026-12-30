@@ -7,6 +7,7 @@ let fbAppPromise = null;
 let firestoreSdkPromise = null;
 let authSdkPromise = null;
 let activeUnsub = null;
+let subGen = 0; // generation counter untuk subscribeGlobalIdeas
 let activeAuthUnsub = null;
 let cachedUser = null;
 
@@ -18,6 +19,20 @@ export function getGlobalIdeasCollectionName() {
 export function isGlobalFirebaseConfigured() {
   const c = CONFIG.FIREBASE_CONFIG;
   return Boolean(c && c.apiKey && c.projectId && c.appId);
+}
+
+function maskAdminEmail(email) {
+  const raw = String(email || '').trim();
+  if (!raw || !raw.includes('@')) return 'admin';
+  const [local, domain] = raw.split('@');
+  const safeLocal = local.length <= 2
+    ? `${local.slice(0, 1)}***`
+    : `${local.slice(0, 2)}***`;
+  const dotIdx = domain.lastIndexOf('.');
+  const safeDomain = dotIdx > 0
+    ? `${domain.slice(0, 1)}***${domain.slice(dotIdx)}`
+    : `${domain.slice(0, 1)}***`;
+  return `${safeLocal}@${safeDomain}`;
 }
 
 function getSdkVersion() {
@@ -154,26 +169,38 @@ export async function fetchGlobalIdeas() {
 }
 
 export async function subscribeGlobalIdeas(onRows, onError) {
-  const { sdk, db } = await ensureFirestore();
   unsubscribeGlobalIdeas();
+  const gen = ++subGen;
+  const { sdk, db } = await ensureFirestore();
+
+  if (gen !== subGen) return null;
+
   const colRef = sdk.collection(db, getGlobalIdeasCollectionName());
   const q = sdk.query(colRef, sdk.orderBy('createdAtMs', 'desc'));
-  activeUnsub = sdk.onSnapshot(
+  const unsub = sdk.onSnapshot(
     q,
     (snap) => {
+      if (gen !== subGen) return;
       const rows = snap.docs.map(mapDocToIdea);
       if (typeof onRows === 'function') onRows(rows);
     },
     (err) => {
+      if (gen !== subGen) return;
       if (typeof onError === 'function') onError(err);
     }
   );
-  return activeUnsub;
+  activeUnsub = unsub;
+  return unsub;
 }
 
 export function unsubscribeGlobalIdeas() {
+  subGen++;
   if (typeof activeUnsub === 'function') {
-    activeUnsub();
+    try {
+      activeUnsub();
+    } catch {
+      // Abaikan error unsubscribe
+    }
     activeUnsub = null;
   }
 }
@@ -209,7 +236,7 @@ export async function createGlobalIdea(payload) {
     imageMeta: payload.imageMeta || null,
     createdAtMs: now,
     updatedAtMs: now,
-    authorEmail: cachedUser?.email || ''
+    authorEmail: maskAdminEmail(cachedUser?.email)
   };
   const ref = await sdk.addDoc(colRef, docData);
   return { id: ref.id, ...docData };
@@ -273,5 +300,11 @@ export async function updateGlobalIdeaOutcome(id, patch = {}) {
 export async function deleteGlobalIdea(id) {
   const { sdk, db } = await ensureFirestore();
   const ref = sdk.doc(db, getGlobalIdeasCollectionName(), String(id));
-  await sdk.deleteDoc(ref);
+  const updates = await sdk.getDocs(sdk.collection(ref, 'updates'));
+  const refs = [...updates.docs.map((d) => d.ref), ref];
+  for (let i = 0; i < refs.length; i += 500) {
+    const batch = sdk.writeBatch(db);
+    refs.slice(i, i + 500).forEach((r) => batch.delete(r));
+    await batch.commit();
+  }
 }

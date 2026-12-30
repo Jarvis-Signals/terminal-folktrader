@@ -13,7 +13,9 @@ let fbAppPromise = null;
 let firestoreSdkPromise = null;
 let authSdkPromise = null;
 let activeSnapUnsub = null;
+let snapSubGen = 0; // generation counter untuk subscribeScreenerSnapshot
 let activeCfgUnsub = null;
+let cfgSubGen = 0;  // generation counter untuk subscribeUniverseConfig
 let activeAuthUnsub = null;
 let cachedUser = null;
 
@@ -25,6 +27,20 @@ export function getScreenerCollectionName() {
 export function isScreenerFirebaseConfigured() {
   const c = CONFIG.FIREBASE_CONFIG;
   return Boolean(c && c.apiKey && c.projectId && c.appId);
+}
+
+function maskAdminEmail(email) {
+  const raw = String(email || '').trim();
+  if (!raw || !raw.includes('@')) return 'admin';
+  const [local, domain] = raw.split('@');
+  const safeLocal = local.length <= 2
+    ? `${local.slice(0, 1)}***`
+    : `${local.slice(0, 2)}***`;
+  const dotIdx = domain.lastIndexOf('.');
+  const safeDomain = dotIdx > 0
+    ? `${domain.slice(0, 1)}***${domain.slice(dotIdx)}`
+    : `${domain.slice(0, 1)}***`;
+  return `${safeLocal}@${safeDomain}`;
 }
 
 function getSdkVersion() {
@@ -40,6 +56,9 @@ async function ensureApp() {
     fbAppPromise = import(`https://www.gstatic.com/firebasejs/${v}/firebase-app.js`).then((mod) => {
       const existing = mod.getApps().find((a) => a.name === '[DEFAULT]');
       return existing || mod.initializeApp(CONFIG.FIREBASE_CONFIG);
+    }).catch((err) => {
+      fbAppPromise = null;
+      throw err;
     });
   }
   return fbAppPromise;
@@ -52,7 +71,10 @@ async function ensureFirestore() {
     firestoreSdkPromise = import(`https://www.gstatic.com/firebasejs/${v}/firebase-firestore.js`).then((sdk) => ({
       sdk,
       db: sdk.getFirestore(app)
-    }));
+    })).catch((err) => {
+      firestoreSdkPromise = null;
+      throw err;
+    });
   }
   return firestoreSdkPromise;
 }
@@ -64,7 +86,10 @@ async function ensureAuth() {
     authSdkPromise = import(`https://www.gstatic.com/firebasejs/${v}/firebase-auth.js`).then((sdk) => ({
       sdk,
       auth: sdk.getAuth(app)
-    }));
+    })).catch((err) => {
+      authSdkPromise = null;
+      throw err;
+    });
   }
   return authSdkPromise;
 }
@@ -195,22 +220,30 @@ export async function signOutScreenerAdmin() {
 
 export async function subscribeScreenerSnapshot(docId, onData, onError) {
   if (!isScreenerFirebaseConfigured()) return null;
-  const { sdk, db } = await ensureFirestore();
   unsubscribeScreenerSnapshot();
+  const gen = ++snapSubGen;
+  const { sdk, db } = await ensureFirestore();
+
+  if (gen !== snapSubGen) return null;
+
   const ref = sdk.doc(db, getScreenerCollectionName(), String(docId));
-  activeSnapUnsub = sdk.onSnapshot(
+  const unsub = sdk.onSnapshot(
     ref,
     (snap) => {
+      if (gen !== snapSubGen) return;
       onData(snap.exists() ? snap.data() : null);
     },
     (err) => {
+      if (gen !== snapSubGen) return;
       if (typeof onError === 'function') onError(err);
     }
   );
-  return activeSnapUnsub;
+  activeSnapUnsub = unsub;
+  return unsub;
 }
 
 export function unsubscribeScreenerSnapshot() {
+  snapSubGen++;
   if (typeof activeSnapUnsub === 'function') {
     try {
       activeSnapUnsub();
@@ -222,6 +255,7 @@ export function unsubscribeScreenerSnapshot() {
 }
 
 export function unsubscribeUniverseConfig() {
+  cfgSubGen++;
   if (typeof activeCfgUnsub === 'function') {
     try {
       activeCfgUnsub();
@@ -234,19 +268,26 @@ export function unsubscribeUniverseConfig() {
 
 export async function subscribeUniverseConfig(onData, onError) {
   if (!isScreenerFirebaseConfigured()) return null;
-  const { sdk, db } = await ensureFirestore();
   unsubscribeUniverseConfig();
+  const gen = ++cfgSubGen;
+  const { sdk, db } = await ensureFirestore();
+
+  if (gen !== cfgSubGen) return null;
+
   const ref = sdk.doc(db, getScreenerCollectionName(), 'universe_config');
-  activeCfgUnsub = sdk.onSnapshot(
+  const unsub = sdk.onSnapshot(
     ref,
     (snap) => {
+      if (gen !== cfgSubGen) return;
       onData(snap.exists() ? snap.data() : null);
     },
     (err) => {
+      if (gen !== cfgSubGen) return;
       if (typeof onError === 'function') onError(err);
     }
   );
-  return activeCfgUnsub;
+  activeCfgUnsub = unsub;
+  return unsub;
 }
 
 function stripUndefined(obj) {
@@ -276,7 +317,7 @@ export async function saveUniverseConfig({ lq45, idx80, custom }) {
     custom: Array.isArray(custom) ? custom : [],
     updatedAtMs: Date.now(),
     updatedAtIso: new Date().toISOString(),
-    updatedBy: cachedUser.email || cachedUser.uid
+    updatedBy: maskAdminEmail(cachedUser.email)
   });
   await sdk.setDoc(ref, payload);
   return payload;

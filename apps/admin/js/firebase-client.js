@@ -24,6 +24,7 @@ let fbAppPromise = null;
 let firestoreSdkPromise = null;
 let authSdkPromise = null;
 let activeSnapshotUnsub = null;
+let subGen = 0; // generation counter untuk subscribeFirestoreSignals
 let activeAuthUnsub = null;
 let cachedAuthUser = null;
 
@@ -70,16 +71,21 @@ export function isFirebaseBackendActive() {
   return String(CONFIG.DATA_BACKEND || 'sheet').trim().toLowerCase() === 'firebase' && isFirebaseConfigComplete();
 }
 
-export function sanitizeFirestoreDocId(rawId) {
-  let s = String(rawId || '')
+export function sanitizeFirestoreDocId(rawId, { allowGenerate = false } = {}) {
+  let s = String(rawId ?? '')
     .trim()
     .replace(/\//g, '_')
-    .replace(/\s+/g, '_')
-    .replace(/^\.+$/, 'doc');
+    .replace(/\s+/g, '_');
+
+  if (!s || /^\.+$/.test(s)) {
+    return allowGenerate
+      ? `sig_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
+      : '';
+  }
+
   if (/^__.*__$/.test(s)) {
     s = `id_${s}`;
   }
-  if (!s) return `sig_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   return s.slice(0, 700);
 }
 
@@ -249,7 +255,7 @@ function toSignalDoc(raw, existing = null) {
   const resolvedLogo = rawLogo || resolveTickerLogo({ Ticker: ticker, YahooSymbol: yahooSymbol, Market: market }).src;
 
   const doc = {
-    id: sanitizeFirestoreDocId(base.id || existing?.id),
+    id: sanitizeFirestoreDocId(base.id || existing?.id, { allowGenerate: true }),
     Tab: tab,
     Ticker: ticker,
     YahooSymbol: yahooSymbol,
@@ -443,11 +449,16 @@ export async function fetchFirestoreSignals() {
 
 export async function subscribeFirestoreSignals(onRows, onError) {
   unsubscribeFirestoreSignals();
+  const gen = ++subGen;
   const { db, fs } = await loadFirestoreSdk();
+
+  if (gen !== subGen) return null;
+
   const colRef = fs.collection(db, getSignalsCollectionName());
-  activeSnapshotUnsub = fs.onSnapshot(
+  const unsub = fs.onSnapshot(
     colRef,
     (snap) => {
+      if (gen !== subGen) return;
       const rows = [];
       snap.forEach((docSnap) => {
         rows.push(mapDocToAppSignal(docSnap.id, docSnap.data()));
@@ -455,15 +466,18 @@ export async function subscribeFirestoreSignals(onRows, onError) {
       if (typeof onRows === 'function') onRows(sortSignalRows(rows));
     },
     (err) => {
+      if (gen !== subGen) return;
       if (typeof onError === 'function') {
         onError(new Error(getFirebaseErrorMessage(err, 'Gagal membaca listener Firestore')));
       }
     }
   );
-  return activeSnapshotUnsub;
+  activeSnapshotUnsub = unsub;
+  return unsub;
 }
 
 export function unsubscribeFirestoreSignals() {
+  subGen++;
   if (typeof activeSnapshotUnsub === 'function') {
     try {
       activeSnapshotUnsub();
@@ -609,10 +623,16 @@ const AUDIT_TRACKED_FIELDS = [
 
 function maskEmailForAudit(email) {
   const raw = String(email || '').trim();
-  if (!raw || !raw.includes('@')) return raw || 'admin';
+  if (!raw || !raw.includes('@')) return 'admin';
   const [local, domain] = raw.split('@');
-  const visible = local.slice(0, Math.min(2, local.length));
-  return `${visible}***@${domain}`;
+  const safeLocal = local.length <= 2
+    ? `${local.slice(0, 1)}***`
+    : `${local.slice(0, 2)}***`;
+  const dotIdx = domain.lastIndexOf('.');
+  const safeDomain = dotIdx > 0
+    ? `${domain.slice(0, 1)}***${domain.slice(dotIdx)}`
+    : `${domain.slice(0, 1)}***`;
+  return `${safeLocal}@${safeDomain}`;
 }
 
 function normalizeAuditVal(v) {
@@ -636,9 +656,10 @@ function diffSignalFields(prevDoc, nextDoc) {
 }
 
 function buildAuditEntry({ action, user, changes = [], clonedFrom = '', at = Date.now() }) {
+  const rawUid = String(user?.uid || '').trim();
   const entry = {
     at,
-    byUid: user?.uid || '',
+    byUid: rawUid ? `***${rawUid.slice(-6)}` : '',
     by: maskEmailForAudit(user?.email),
     action: String(action || 'update'),
     changes: Array.isArray(changes) ? changes : []
@@ -682,7 +703,7 @@ export async function postFirestoreAction(payload) {
     const { db, fs } = await loadFirestoreSdk();
 
     if (action === 'add') {
-      const docId = sanitizeFirestoreDocId(payload.id);
+      const docId = sanitizeFirestoreDocId(payload.id, { allowGenerate: true });
       const sigDoc = toSignalDoc({ ...payload, id: docId });
       const clonedFrom = toStringOrEmpty(payload.clonedFrom).trim();
       const createEntry = buildAuditEntry({
@@ -712,6 +733,7 @@ export async function postFirestoreAction(payload) {
 
     if (action === 'update') {
       const docId = sanitizeFirestoreDocId(payload.id);
+      if (!docId) return { ok: false, error: 'ID sinyal tidak valid atau kosong.' };
       const sigRef = fs.doc(db, sigCol, docId);
       const recapRef = fs.doc(db, recapCol, docId);
       const [snap, recapSnap] = await Promise.all([fs.getDoc(sigRef), fs.getDoc(recapRef)]);
@@ -748,6 +770,7 @@ export async function postFirestoreAction(payload) {
 
     if (action === 'delete') {
       const docId = sanitizeFirestoreDocId(payload.id);
+      if (!docId) return { ok: false, error: 'ID sinyal tidak valid atau kosong.' };
       await commitBatchOps(db, fs, [
         { type: 'delete', ref: fs.doc(db, sigCol, docId) },
         { type: 'delete', ref: fs.doc(db, recapCol, docId) }
@@ -760,6 +783,7 @@ export async function postFirestoreAction(payload) {
 
     if (action === 'reopen') {
       const docId = sanitizeFirestoreDocId(payload.id);
+      if (!docId) return { ok: false, error: 'ID sinyal tidak valid atau kosong.' };
       const sigRef = fs.doc(db, sigCol, docId);
       const snap = await fs.getDoc(sigRef);
       const existing = snap.exists() ? snap.data() : null;
@@ -804,110 +828,106 @@ export async function postFirestoreAction(payload) {
       const items = action === 'sync_hits_batch'
         ? (Array.isArray(payload.items) ? payload.items : [])
         : [payload];
-      const ops = [];
       const results = [];
 
       for (const item of items) {
-        const docId = sanitizeFirestoreDocId(item.id);
+        const docId = sanitizeFirestoreDocId(item?.id);
         if (!docId) {
-          results.push({ ok: false, error: 'ID kosong' });
+          results.push({ ok: false, skipped: true, error: 'ID kosong' });
           continue;
         }
         const sigRef = fs.doc(db, sigCol, docId);
-        const snap = await fs.getDoc(sigRef);
-        if (!snap.exists()) {
-          results.push({ ok: false, skipped: true, error: 'Dokumen tidak ditemukan' });
-          continue;
-        }
-        const existing = snap.data();
-        if (existing.StatusLocked) {
-          results.push({ ok: false, skipped: true, error: 'Status dikunci' });
-          continue;
-        }
-        const nextStatus = normalizeSignalStatus(item.Status);
-        const nextTab = normalizeClosedTab(nextStatus, item.Tab);
-        const hitReasonVal = toStringOrEmpty(item.HitReason || (nextStatus === 'Hit Stoploss' ? 'SL' : 'TP')).trim();
-        const isBepSync = nextStatus === 'Hit Stoploss' && hitReasonVal.toUpperCase() === 'BEP';
-        const hitTargetLabelVal = toStringOrEmpty(item.HitTargetLabel || (isBepSync ? 'BEP' : (nextStatus === 'Hit Stoploss' ? 'SL' : 'TP'))).trim();
-        const targetLevelVal = toStringOrEmpty(item.TargetLevel).trim();
-        const hitPriceVal = toStringOrEmpty(item.HitPrice).trim();
-        const effectiveAvgVal = toStringOrEmpty(item.EffectiveAvg).trim();
-        const hitAtMs = toNumOrNull(item.HitAt) || null;
-        const hitAtSourceVal = toStringOrEmpty(item.HitAtSource).trim();
-        const existingHitAtMs = toNumOrNull(existing.HitAt) || null;
-        const existingHitAtSourceVal = toStringOrEmpty(existing.HitAtSource).trim();
-        const existingRawTab = String(existing.Tab || '').trim().toLowerCase();
-        const sameCloseState =
-          normalizeSignalStatus(existing.Status) === nextStatus &&
-          existingRawTab === nextTab.toLowerCase() &&
-          toStringOrEmpty(existing.HitReason).trim().toUpperCase() === hitReasonVal.toUpperCase() &&
-          toStringOrEmpty(existing.TargetLevel).trim() === targetLevelVal;
-        const isRefiningHitAt =
-          sameCloseState &&
-          canRefineHitAt(existingHitAtSourceVal, hitAtSourceVal, existingHitAtMs, hitAtMs);
-        const alreadyClosedSame = sameCloseState && !isRefiningHitAt;
-        const mergedForRecap = {
-          ...existing,
-          id: docId,
-          Status: nextStatus,
-          Tab: nextTab,
-          HitReason: hitReasonVal,
-          HitTargetLabel: hitTargetLabelVal,
-          TargetLevel: targetLevelVal,
-          HitPrice: hitPriceVal,
-          EffectiveAvg: effectiveAvgVal,
-          HitAt: hitAtMs,
-          HitAtSource: hitAtSourceVal
-        };
-        if (!alreadyClosedSame) {
-          const hitChanges = diffSignalFields(existing, mergedForRecap);
-          const nextAuditLog = appendAuditLog(
-            existing?.auditLog,
-            buildAuditEntry({
-              action: isRefiningHitAt ? 'refine_hit_at' : 'auto_hit',
-              user,
-              changes: hitChanges
-            })
-          );
-          const patchData = isRefiningHitAt
-            ? {
-                HitAt: hitAtMs,
-                HitAtSource: hitAtSourceVal,
-                auditLog: nextAuditLog,
-                updatedAt: Date.now()
-              }
-            : {
-                Tab: nextTab,
-                Status: nextStatus,
-                HitReason: hitReasonVal,
-                HitTargetLabel: hitTargetLabelVal,
-                TargetLevel: targetLevelVal,
-                HitPrice: hitPriceVal,
-                EffectiveAvg: effectiveAvgVal,
-                HitAt: hitAtMs,
-                HitAtSource: hitAtSourceVal,
-                auditLog: nextAuditLog,
-                updatedAt: Date.now()
-              };
-          ops.push({
-            type: 'set',
-            ref: sigRef,
-            data: patchData,
-            opts: { merge: true }
-          });
-        }
-        if (!alreadyClosedSame && isClosedStatus(nextStatus)) {
-          ops.push({
-            type: 'set',
-            ref: fs.doc(db, recapCol, docId),
-            data: toRecapDoc(mergedForRecap, item)
-          });
-        }
-        results.push({ ok: true, id: docId, recapRow: docId, signalUpdated: !alreadyClosedSame });
-      }
+        const recapRef = fs.doc(db, recapCol, docId);
 
-      if (ops.length > 0) {
-        await commitBatchOps(db, fs, ops);
+        const txResult = await fs.runTransaction(db, async (tx) => {
+          const snap = await tx.get(sigRef);
+          if (!snap.exists()) {
+            return { ok: false, skipped: true, error: 'Dokumen tidak ditemukan' };
+          }
+          const existing = snap.data();
+          if (existing.StatusLocked) {
+            return { ok: false, skipped: true, error: 'Status dikunci' };
+          }
+
+          const nextStatus = normalizeSignalStatus(item.Status);
+          const nextTab = normalizeClosedTab(nextStatus, item.Tab);
+          const hitReasonVal = toStringOrEmpty(item.HitReason || (nextStatus === 'Hit Stoploss' ? 'SL' : 'TP')).trim();
+          const isBepSync = nextStatus === 'Hit Stoploss' && hitReasonVal.toUpperCase() === 'BEP';
+          const hitTargetLabelVal = toStringOrEmpty(item.HitTargetLabel || (isBepSync ? 'BEP' : (nextStatus === 'Hit Stoploss' ? 'SL' : 'TP'))).trim();
+          const targetLevelVal = toStringOrEmpty(item.TargetLevel).trim();
+          const hitPriceVal = toStringOrEmpty(item.HitPrice).trim();
+          const effectiveAvgVal = toStringOrEmpty(item.EffectiveAvg).trim();
+          const hitAtMs = toNumOrNull(item.HitAt) || null;
+          const hitAtSourceVal = toStringOrEmpty(item.HitAtSource).trim();
+          const existingHitAtMs = toNumOrNull(existing.HitAt) || null;
+          const existingHitAtSourceVal = toStringOrEmpty(existing.HitAtSource).trim();
+          const existingRawTab = String(existing.Tab || '').trim().toLowerCase();
+
+          const sameCloseState =
+            normalizeSignalStatus(existing.Status) === nextStatus &&
+            existingRawTab === nextTab.toLowerCase() &&
+            toStringOrEmpty(existing.HitReason).trim().toUpperCase() === hitReasonVal.toUpperCase() &&
+            toStringOrEmpty(existing.TargetLevel).trim() === targetLevelVal;
+          const isRefiningHitAt =
+            sameCloseState &&
+            canRefineHitAt(existingHitAtSourceVal, hitAtSourceVal, existingHitAtMs, hitAtMs);
+          const alreadyClosedSame = sameCloseState && !isRefiningHitAt;
+
+          const mergedForRecap = {
+            ...existing,
+            id: docId,
+            Status: nextStatus,
+            Tab: nextTab,
+            HitReason: hitReasonVal,
+            HitTargetLabel: hitTargetLabelVal,
+            TargetLevel: targetLevelVal,
+            HitPrice: hitPriceVal,
+            EffectiveAvg: effectiveAvgVal,
+            HitAt: hitAtMs,
+            HitAtSource: hitAtSourceVal
+          };
+
+          if (!alreadyClosedSame) {
+            const hitChanges = diffSignalFields(existing, mergedForRecap);
+            const nextAuditLog = appendAuditLog(
+              existing?.auditLog,
+              buildAuditEntry({
+                action: isRefiningHitAt ? 'refine_hit_at' : 'auto_hit',
+                user,
+                changes: hitChanges
+              })
+            );
+            const patchData = isRefiningHitAt
+              ? {
+                  HitAt: hitAtMs,
+                  HitAtSource: hitAtSourceVal,
+                  auditLog: nextAuditLog,
+                  updatedAt: Date.now()
+                }
+              : {
+                  Tab: nextTab,
+                  Status: nextStatus,
+                  HitReason: hitReasonVal,
+                  HitTargetLabel: hitTargetLabelVal,
+                  TargetLevel: targetLevelVal,
+                  HitPrice: hitPriceVal,
+                  EffectiveAvg: effectiveAvgVal,
+                  HitAt: hitAtMs,
+                  HitAtSource: hitAtSourceVal,
+                  auditLog: nextAuditLog,
+                  updatedAt: Date.now()
+                };
+            tx.set(sigRef, patchData, { merge: true });
+
+            if (isClosedStatus(nextStatus)) {
+              tx.set(recapRef, toRecapDoc(mergedForRecap, item));
+            }
+          }
+
+          return { ok: true, id: docId, recapRow: docId, signalUpdated: !alreadyClosedSame };
+        });
+
+        results.push(txResult);
       }
 
       return {
