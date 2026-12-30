@@ -1,28 +1,28 @@
-# Patch Portfolio Tracker — terminal-folktrader (v2)
+# Patch Portfolio Tracker — terminal-folktrader (v4, Full Navigation + UI Parity)
 
-Ekstrak seluruh isi ZIP ini langsung ke folder root repo `terminal-folktrader` (tanpa menghapus/menimpa logic yang sudah ada).
+Ekstrak seluruh isi ZIP ini langsung ke folder root repo `terminal-folktrader`.
 
 ## Daftar File
-- `shared/css/portfolio.css`
-- `shared/js/portfolio-modals.js`
-- `shared/js/portfolio-view.js`
-- `apps/user/portfolio.html`
-- `apps/admin/firestore-portfolio.rules.snippet` (snippet rules untuk ditambahkan ke `apps/admin/firestore.rules`)
+- `shared/css/portfolio.css` (selaras dengan design token `styles.css` dark & light mode)
+- `shared/js/portfolio-modals.js` (modal + Add Position / Buy / Sell & Share Card Canvas 4 tema)
+- `shared/js/portfolio-view.js` (engine tab, tabel, sorting, Lot/Shares, localStorage / hook Firestore & Yahoo Proxy)
+- `apps/user/portfolio.html` (halaman Portfolio Tracker lengkap dengan header & theme switcher asli)
+- `apps/user/index.html` (sudah ditambah link `<a href="./portfolio.html">Portfolio</a>` di header)
+- `apps/user/screener.html` (sudah ditambah link `<a href="./portfolio.html">Portfolio</a>` di header)
+- `apps/user/mappingidea.html` (sudah ditambah link `<a href="./portfolio.html">Portfolio</a>` di header)
+- `apps/user/kalkulator.html` (sudah ditambah link `<a href="./portfolio.html">Portfolio</a>` di header)
+- `apps/admin/firestore.rules` (file utuh sudah termasuk blok `match /users/{uid}` untuk `portfolio` & `portfolio_tx`)
 
-## Langkah Setelah Ekstrak
-1. Tambahkan tautan navigasi `<a href="./portfolio.html">Portfolio</a>` di menu halaman `apps/user/index.html`, `screener.html`, `mappingidea.html`, dan `kalkulator.html`.
-2. (Opsional untuk sync Firestore) Salin isi `apps/admin/firestore-portfolio.rules.snippet` ke dalam blok `match /users/{uid}` di `apps/admin/firestore.rules`, lalu jalankan:
+## Deploy
+1. Deploy Firestore rules:
    ```bash
    firebase deploy --only firestore:rules
    ```
-3. Jalankan verifikasi build repo:
+2. Verifikasi build & push ke GitHub:
    ```bash
    node build.mjs
    node verify.mjs
-   ```
-4. Push ke GitHub:
-   ```bash
-   git add shared/css/portfolio.css shared/js/portfolio-modals.js shared/js/portfolio-view.js apps/user/portfolio.html apps/user/index.html apps/admin/firestore.rules
-   git commit -m "feat: add modular portfolio tracker, share card, and firestore rules"
+   git add shared/css/portfolio.css shared/js/portfolio-modals.js shared/js/portfolio-view.js apps/user/portfolio.html apps/user/index.html apps/user/screener.html apps/user/mappingidea.html apps/user/kalkulator.html apps/admin/firestore.rules
+   git commit -m "feat: add portfolio tracker with full nav links, UI parity, and firestore rules"
    git push origin main
    ```
