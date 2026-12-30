@@ -77,20 +77,44 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // Tutup semua koleksi/path lainnya
-    match /{document=**} {
-      allow read, write: if false;
+    // Patch Portfolio Tracker per user (terisolasi per UID)
+    match /users/{uid} {
+      match /portfolio/{ticker} {
+        allow read: if request.auth != null && request.auth.uid == uid;
+        allow create, update: if request.auth != null
+          && request.auth.uid == uid
+          && request.resource.data.ticker == ticker
+          && request.resource.data.lots is number
+          && request.resource.data.lots >= 0
+          && request.resource.data.avgPrice is number
+          && request.resource.data.avgPrice >= 0;
+        allow delete: if request.auth != null && request.auth.uid == uid;
+      }
+
+      match /portfolio_tx/{txId} {
+        allow read: if request.auth != null && request.auth.uid == uid;
+        allow create: if request.auth != null
+          && request.auth.uid == uid
+          && request.resource.data.type in ['BUY', 'SELL']
+          && request.resource.data.lots is number
+          && request.resource.data.lots > 0
+          && request.resource.data.price is number
+          && request.resource.data.price > 0;
+        allow delete: if request.auth != null && request.auth.uid == uid;
+        // Transaksi tidak di-update agar histori Realized P&L tetap akurat
+        allow update: if false;
+      }
     }
 
     match /fcm_tokens/{tokenId} {
-      allow create, update: if tokenId.size() >= 100 && tokenId.size() <= 400
-                            && request.resource.data.keys().hasOnly(['token', 'enabled', 'userAgent', 'updatedAt'])
-                            && request.resource.data.token == tokenId
-                            && request.resource.data.enabled is bool
-                            && request.resource.data.userAgent is string
-                            && request.resource.data.userAgent.size() <= 120
-                            && request.resource.data.updatedAt is int;
+      allow create, update: if request.resource.data.token == tokenId
+                            && request.resource.data.enabled is bool;
       allow read, delete: if false;
+    }
+
+    // Tutup semua koleksi/path lainnya
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }
