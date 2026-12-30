@@ -233,15 +233,19 @@ let oscSeriesList = [];
 let chartResizeObserver = null;
 let chartUx = null;
 let toastTimer = null;
+let scanRunSeq = 0;
 
-function showToast(message) {
+function showToast(message, durationMs = 2900) {
   if (!dom.toast) return;
   dom.toast.textContent = String(message || '');
   dom.toast.classList.add('show');
   if (toastTimer) clearTimeout(toastTimer);
+  const delayMs = Number.isFinite(Number(durationMs)) && Number(durationMs) > 0
+    ? Number(durationMs)
+    : 2900;
   toastTimer = setTimeout(() => {
     dom.toast?.classList.remove('show');
-  }, 2900);
+  }, delayMs);
 }
 
 function setStatus(msg) {
@@ -668,39 +672,33 @@ function buildLogoHtml(ticker) {
   return `<img src="${escapeHtml(url)}" alt="Logo ${safeCode}" loading="lazy" data-logo-fallback="${safeFallback}" />`;
 }
 
-function buildCardFooterHtml(it) {
-  const flags = [];
-  if (it.vs) flags.push('<span class="sc-flag sc-flag--vol">Vol Spike</span>');
-  if (it.bo20) flags.push('<span class="sc-flag sc-flag--bo">Breakout</span>');
-  if (it.bd20) flags.push('<span class="sc-flag sc-flag--bd">Breakdown</span>');
-  if (it.gc) flags.push('<span class="sc-flag sc-flag--gc">Golden X</span>');
-  if (it.dc) flags.push('<span class="sc-flag sc-flag--dc">Death X</span>');
+const FLAG_DEFS = [
+  ['vs', 'sc-flag--vol', 'Vol Spike'],
+  ['bo20', 'sc-flag--bo', 'Breakout'],
+  ['bd20', 'sc-flag--bd', 'Breakdown'],
+  ['gc', 'sc-flag--gc', 'Golden X'],
+  ['dc', 'sc-flag--dc', 'Death X']
+];
 
-  let leftHtml;
-  if (flags.length) {
-    leftHtml = `<div class="sc-flags">${flags.join('')}</div>`;
-  } else if (Number.isFinite(it.mb) && Number.isFinite(it.ms)) {
-    leftHtml = `<span class="sc-card-foot-note">MA ${it.mb}B · ${it.ms}S</span>`;
-  } else {
-    leftHtml = '<span class="sc-card-foot-note">Tanpa flag khusus</span>';
-  }
+function buildFlagsHtml(it, emptyHtml = '<span style="color:var(--text-muted);font-size:0.7rem;">-</span>') {
+  const flags = FLAG_DEFS
+    .filter(([key]) => Boolean(it?.[key]))
+    .map(([, cls, label]) => `<span class="sc-flag ${cls}">${label}</span>`);
+  if (!flags.length) return emptyHtml;
+  return `<div class="sc-flags">${flags.join('')}</div>`;
+}
+
+function buildCardFooterHtml(it) {
+  const fallbackHtml = Number.isFinite(it?.mb) && Number.isFinite(it?.ms)
+    ? `<span class="sc-card-foot-note">MA ${it.mb}B · ${it.ms}S</span>`
+    : '<span class="sc-card-foot-note">Tanpa flag khusus</span>';
+  const leftHtml = buildFlagsHtml(it, fallbackHtml);
 
   return `
     <div class="sc-card-foot">
       ${leftHtml}
       <span class="sc-card-cta" aria-hidden="true">Chart →</span>
     </div>`;
-}
-
-function buildFlagsHtml(it) {
-  const out = [];
-  if (it.vs) out.push('<span class="sc-flag sc-flag--vol">Vol Spike</span>');
-  if (it.bo20) out.push('<span class="sc-flag sc-flag--bo">Breakout</span>');
-  if (it.bd20) out.push('<span class="sc-flag sc-flag--bd">Breakdown</span>');
-  if (it.gc) out.push('<span class="sc-flag sc-flag--gc">Golden X</span>');
-  if (it.dc) out.push('<span class="sc-flag sc-flag--dc">Death X</span>');
-  if (!out.length) return '<span style="color:var(--text-muted);font-size:0.7rem;">-</span>';
-  return `<div class="sc-flags">${out.join('')}</div>`;
 }
 
 function renderRatingBadgeClass(rk) {
@@ -1389,8 +1387,13 @@ function lockAdminGate(initialMsg = '', isSuccess = false) {
   state.selectedQuote = null;
   state.selectedAnalysis = null;
   state.chartReqSeq++;
+  scanRunSeq++;
   state.isScanning = false;
   state.scanAbort = true;
+  setScanProgress(false);
+  if (dom.runScanBtn) dom.runScanBtn.disabled = false;
+  if (dom.manageUniverseBtn) dom.manageUniverseBtn.disabled = false;
+  if (dom.cancelScanBtn) dom.cancelScanBtn.hidden = true;
   clearScreenerChartData();
   if (isDisclaimerOpen()) closeDisclaimerModal();
   if (isTourOpen()) closeTour({ markDone: false, restoreFocus: false });
@@ -1807,22 +1810,23 @@ function applyAdminMode() {
 
 function syncAdminAuthUI() {
   const authed = isScreenerAdminAuthed();
+  const adminUser = authed ? (state.user || getScreenerUser()) : null;
   dom.adminAuthBtn?.classList.toggle('is-authed', authed);
   if (dom.adminAuthBtn) {
     dom.adminAuthBtn.title = authed
-      ? `Admin aktif: ${state.user.email || state.user.uid}`
+      ? `Admin aktif: ${adminUser?.email || adminUser?.uid || 'Admin'}`
       : 'Login Admin Firebase';
   }
   if (dom.authStateText) {
     dom.authStateText.textContent = authed
-      ? `Aktif sebagai ${state.user.email || 'Admin'}`
+      ? `Aktif sebagai ${adminUser?.email || 'Admin'}`
       : 'Panel Admin • Stock Screener';
   }
   if (authed) {
-    const email = String(state.user.email || '-');
+    const email = String(adminUser?.email || '-');
     if (dom.authAvatar) dom.authAvatar.textContent = (email[0] || 'A').toUpperCase();
     if (dom.authUserEmail) dom.authUserEmail.textContent = email;
-    if (dom.authUserUid) dom.authUserUid.textContent = String(state.user.uid || '-');
+    if (dom.authUserUid) dom.authUserUid.textContent = String(adminUser?.uid || '-');
   }
   setAuthView(authed ? 'session' : state.authView === 'reset' ? 'reset' : 'login');
 }
@@ -1854,7 +1858,8 @@ function showAuthAlert(el, msg, isSuccess = false) {
 
 function openAuthModal(initialMsg = '', isSuccess = false) {
   if (!dom.authModal) return;
-  showAuthAlert(dom.authAlert, initialMsg, isSuccess);
+  const msg = typeof initialMsg === 'string' ? initialMsg : '';
+  showAuthAlert(dom.authAlert, msg, isSuccess);
   showAuthAlert(dom.authResetAlert, '');
   setAuthView(isScreenerAdminAuthed() ? 'session' : 'login');
   dom.authModal.hidden = false;
@@ -1903,7 +1908,7 @@ function updateUniverseEditCount() {
 }
 
 function openUniverseModal() {
-  if (!state.user) {
+  if (!isScreenerAdminAuthed()) {
     showToast('Login Admin terlebih dahulu untuk mengelola daftar emiten.');
     openAuthModal();
     return;
@@ -1924,7 +1929,7 @@ function closeUniverseModal() {
 }
 
 async function handleSaveUniverse() {
-  if (!state.user) {
+  if (!isScreenerAdminAuthed()) {
     openAuthModal();
     return;
   }
@@ -1948,6 +1953,7 @@ async function handleSaveUniverse() {
   if (dom.saveUniverseBtn) dom.saveUniverseBtn.disabled = true;
   try {
     const saved = await saveUniverseConfig(payload);
+    if (isAdminGateLocked() || !isScreenerAdminAuthed()) return;
     state.universeConfig = saved;
     showToast(`Daftar ${UNIVERSE_LABELS[key]} disimpan (${parsed.length} emiten).`);
     closeUniverseModal();
@@ -2005,12 +2011,13 @@ async function runBatchScanAndPublish() {
     showToast('YAHOO_PROXY_URL belum diisi di config.js.');
     return;
   }
-  if (!state.user) {
+  if (!isScreenerAdminAuthed()) {
     showToast('Silakan login Admin terlebih dahulu untuk Scan & Publish.');
     openAuthModal();
     return;
   }
 
+  const adminUser = state.user || getScreenerUser();
   const universe = state.universe;
   const tf = state.snapTf;
   const docId = `${universe}_${tf}`;
@@ -2020,6 +2027,7 @@ async function runBatchScanAndPublish() {
     return;
   }
 
+  const runId = ++scanRunSeq;
   state.isScanning = true;
   state.scanAbort = false;
   if (dom.runScanBtn) dom.runScanBtn.disabled = true;
@@ -2037,9 +2045,10 @@ async function runBatchScanAndPublish() {
 
   try {
     for (let i = 0; i < total; i += CONCURRENCY) {
-      if (state.scanAbort) break;
+      if (runId !== scanRunSeq || state.scanAbort || isAdminGateLocked() || !isScreenerAdminAuthed()) break;
       const chunk = entries.slice(i, i + CONCURRENCY);
       const batchOut = await Promise.all(chunk.map((entry) => fetchTickerSummaryWithRetry(entry, tf)));
+      if (runId !== scanRunSeq || state.scanAbort || isAdminGateLocked() || !isScreenerAdminAuthed()) break;
       for (const item of batchOut) {
         done++;
         if (item) results.push(item);
@@ -2051,14 +2060,16 @@ async function runBatchScanAndPublish() {
         `Memindai ${UNIVERSE_LABELS[universe]} · ${tf.toUpperCase()} (${done}/${total} · gagal ${failed})...`,
         pct
       );
-      if (i + CONCURRENCY < total && !state.scanAbort) {
+      if (i + CONCURRENCY < total && runId === scanRunSeq && !state.scanAbort && !isAdminGateLocked()) {
         await delay(150);
       }
     }
 
-    if (state.scanAbort) {
-      showToast(`Pemindaian dibatalkan (${results.length} berhasil).`);
-      setStatus(`Pemindaian dibatalkan.`);
+    if (runId !== scanRunSeq || state.scanAbort || isAdminGateLocked() || !isScreenerAdminAuthed()) {
+      if (runId === scanRunSeq && !isAdminGateLocked()) {
+        showToast(`Pemindaian dibatalkan (${results.length} berhasil).`);
+        setStatus('Pemindaian dibatalkan.');
+      }
       return;
     }
 
@@ -2076,7 +2087,7 @@ async function runBatchScanAndPublish() {
       timeframe: tf,
       updatedAtMs: Date.now(),
       updatedAtIso: new Date().toISOString(),
-      updatedBy: state.user.email || state.user.uid,
+      updatedBy: adminUser?.email || adminUser?.uid || 'admin',
       totalRequested: total,
       totalSuccess: results.length,
       totalFailed: failed,
@@ -2086,35 +2097,41 @@ async function runBatchScanAndPublish() {
 
     setScanProgress(true, `Menyimpan snapshot ${docId} ke Firestore (${results.length} emiten)...`, 99);
     await saveScreenerSnapshot(docId, payload);
-    writeSnapCache(docId, payload);
-    state.snapshot = payload;
-    renderAll();
+    if (runId !== scanRunSeq || state.scanAbort || isAdminGateLocked() || !isScreenerAdminAuthed()) return;
 
-    if (results.length && !state.selectedTicker) {
-      selectTicker(results[0].t, { loadChart: true });
+    writeSnapCache(docId, payload);
+    if (state.universe === universe && state.snapTf === tf) {
+      state.snapshot = payload;
+      renderAll();
+      if (results.length && !state.selectedTicker) {
+        selectTicker(results[0].t, { loadChart: true });
+      }
     }
 
     const msg = `Snapshot ${UNIVERSE_LABELS[universe]} (${tf.toUpperCase()}) dipublikasikan: ${results.length}/${total} emiten${failed ? `, ${failed} gagal` : ''}.`;
     showToast(msg);
     setStatus(msg);
   } catch (err) {
+    if (runId !== scanRunSeq || isAdminGateLocked()) return;
     console.error('Batch scan error:', err);
     showToast(`Gagal publish snapshot: ${err?.message || 'error tidak dikenal'}`);
     setStatus('Gagal mempublikasikan snapshot.');
   } finally {
-    state.isScanning = false;
-    state.scanAbort = false;
-    if (dom.runScanBtn) dom.runScanBtn.disabled = false;
-    if (dom.manageUniverseBtn) dom.manageUniverseBtn.disabled = false;
-    if (dom.cancelScanBtn) dom.cancelScanBtn.hidden = true;
-    setTimeout(() => {
-      if (!state.isScanning) setScanProgress(false);
-    }, 1200);
+    if (runId === scanRunSeq) {
+      state.isScanning = false;
+      state.scanAbort = false;
+      if (dom.runScanBtn) dom.runScanBtn.disabled = false;
+      if (dom.manageUniverseBtn) dom.manageUniverseBtn.disabled = false;
+      if (dom.cancelScanBtn) dom.cancelScanBtn.hidden = true;
+      setTimeout(() => {
+        if (runId === scanRunSeq && !state.isScanning) setScanProgress(false);
+      }, 1200);
+    }
   }
 }
 
 function bindAdminEvents() {
-  dom.adminAuthBtn?.addEventListener('click', openAuthModal);
+  dom.adminAuthBtn?.addEventListener('click', () => openAuthModal());
   dom.closeAuthBtn?.addEventListener('click', closeAuthModal);
   dom.authModal?.addEventListener('click', (e) => {
     if (e.target === dom.authModal && !isAdminGateLocked()) closeAuthModal();
@@ -2240,6 +2257,8 @@ function bindAdminEvents() {
       if (isAdminGateEnforced()) {
         lockAdminGate('', false);
       } else {
+        state.user = null;
+        syncAdminAuthUI();
         closeAuthModal();
       }
       showToast('Logout Admin berhasil.');
