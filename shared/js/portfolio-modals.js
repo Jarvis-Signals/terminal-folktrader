@@ -84,7 +84,7 @@
         sector: els.sector.value,
         note: els.note.value.trim()
       };
-      if (typeof onSubmitCallback === "function") await onSubmitCallback(payload);
+      if (typeof onSubmitCallback === "function" && (await onSubmitCallback(payload)) === false) return;
       closeModal("tfTxModal");
     });
 
@@ -176,7 +176,7 @@
   }
 
   window.FolkPortfolioUI = {
-    openTxModal({ type = "BUY", ticker = "", price = "", lots = 1, sector = "Energy", onSubmit } = {}) {
+    openTxModal({ type = "BUY", ticker = "", price = "", lots = 1, sector = "", onSubmit } = {}) {
       onSubmitCallback = onSubmit || null;
       const els = getEls();
       els.ticker.value = ticker;

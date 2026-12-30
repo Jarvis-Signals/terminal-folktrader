@@ -7,6 +7,9 @@
   const fmtIDR = (n) => "Rp " + fmtNum(n);
 
   const REFRESH_MS = 60 * 1000;
+  const TICKER_RE = /^(?:[A-Z]{4,5}|[A-Z]{4}-[WR])$/;
+  // Data lama di localStorage bisa berisi karakter HTML
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
   const state = {
     activeTab: "stockList",
@@ -41,13 +44,19 @@
   }
 
   function applyLocalTransaction(payload) {
-    const { ticker, type, lots, price, feePct = 0.15, sector = "Other", note = "" } = payload;
+    const { ticker, type, lots, price, feePct = 0.15, sector = "", note = "" } = payload;
     const cleanTicker = ticker.trim().toUpperCase();
     const gross = lots * LOT_SIZE * price;
     const fee = gross * (feePct / 100);
     let realizedPnL = 0;
 
     const idx = state.positions.findIndex((p) => p.ticker === cleanTicker);
+
+    // Posisi yang sudah tersimpan tetap bisa dijual walau tickernya tidak valid
+    if (idx === -1 && !TICKER_RE.test(cleanTicker)) {
+      alert("Ticker tidak valid. Contoh: BBCA atau BBCA-W.");
+      return false;
+    }
 
     if (type === "BUY") {
       const totalBuy = gross + fee;
@@ -57,7 +66,7 @@
           lots,
           avgPrice: totalBuy / (lots * LOT_SIZE),
           lastPrice: price,
-          sector,
+          sector: sector || "Other",
           haircutPct: 0
         });
       } else {
@@ -70,8 +79,8 @@
       }
     } else if (type === "SELL") {
       if (idx === -1 || state.positions[idx].lots < lots) {
-        alert(`Lot ${cleanTicker} tidak cukup untuk dijual.`);
-        return;
+        alert(`Lot ${cleanTicker} tidak cukup untuk dijual. Dimiliki: ${state.positions[idx]?.lots || 0} lot.`);
+        return false;
       }
       const cur = state.positions[idx];
       const netSell = gross - fee;
@@ -87,12 +96,78 @@
       type,
       lots,
       price,
+      sector,
       feePct,
       realizedPnL,
       note,
       createdAt: new Date().toISOString()
     });
     saveLocalData();
+    return true;
+  }
+
+  // Hitung ulang satu ticker dari transaksinya (urut lama -> baru). null = ada SELL melebihi lot.
+  function replayTicker(txs) {
+    let lots = 0;
+    let avgPrice = 0;
+    let sector = "";
+    for (const t of txs) {
+      const gross = t.lots * LOT_SIZE * t.price;
+      const fee = gross * ((t.feePct ?? 0.15) / 100);
+      if (t.type === "BUY") {
+        avgPrice = (lots * LOT_SIZE * avgPrice + gross + fee) / ((lots + t.lots) * LOT_SIZE);
+        lots += t.lots;
+        sector = t.sector || sector;
+        t.realizedPnL = 0;
+      } else {
+        if (t.lots > lots) return null;
+        t.realizedPnL = Math.round(gross - fee - t.lots * LOT_SIZE * avgPrice);
+        lots -= t.lots;
+      }
+    }
+    return { lots, avgPrice, sector };
+  }
+
+  function deleteTransaction(id) {
+    const target = state.txHistory.find((t) => t.id === id);
+    if (!target) return;
+    const { ticker, type } = target;
+    if (!confirm(`Hapus transaksi ${type} ${ticker} ${target.lots} lot? Posisi dan Realized P&L dihitung ulang.`)) return;
+
+    // Salinan, agar data lama utuh bila penghapusan ditolak
+    const remaining = state.txHistory.filter((t) => t.id !== id).map((t) => ({ ...t }));
+    const result = replayTicker(remaining.filter((t) => t.ticker === ticker).reverse());
+    if (!result) {
+      alert(`Tidak bisa dihapus: transaksi SELL ${ticker} akan melebihi lot. Hapus transaksi SELL-nya dulu.`);
+      return;
+    }
+
+    const old = state.positions.find((p) => p.ticker === ticker);
+    state.positions = state.positions.filter((p) => p.ticker !== ticker);
+    if (result.lots > 0) {
+      state.positions.push({
+        ticker,
+        lots: result.lots,
+        avgPrice: result.avgPrice,
+        lastPrice: old?.lastPrice ?? target.price,
+        sector: result.sector || old?.sector || "Other",
+        haircutPct: old?.haircutPct || 0
+      });
+    }
+    state.txHistory = remaining;
+    saveLocalData();
+    render();
+    refreshLivePrices();
+  }
+
+  // Hapus seluruh histori beserta posisinya
+  function clearHistory() {
+    if (!confirm("Hapus SEMUA histori dan posisi portofolio di perangkat ini? Tidak bisa dibatalkan.")) return;
+    state.positions = [];
+    state.txHistory = [];
+    state.priceStatus = "";
+    saveLocalData();
+    render();
   }
 
   function enrichPositions() {
@@ -131,12 +206,12 @@
 
   function handleTxSubmit(payload) {
     if (typeof state.onTransaction === "function") {
-      state.onTransaction(payload).then(() => render());
-    } else {
-      applyLocalTransaction(payload);
-      render();
-      refreshLivePrices();
+      return state.onTransaction(payload).then(() => render());
     }
+    if (!applyLocalTransaction(payload)) return false;
+    render();
+    refreshLivePrices();
+    return true;
   }
 
   function render() {
@@ -213,8 +288,8 @@
                     <tr>
                       <td data-label="">
                         <div class="tf-ticker-cell">
-                          <div class="tf-ticker-badge">${r.ticker.slice(0, 2)}</div>
-                          <div><strong>${r.ticker}</strong><span class="tf-sub">${r.sector || "IDX"}</span></div>
+                          <div class="tf-ticker-badge">${esc(r.ticker.slice(0, 2))}</div>
+                          <div><strong>${esc(r.ticker)}</strong><span class="tf-sub">${esc(r.sector || "IDX")}</span></div>
                         </div>
                       </td>
                       <td data-label="Last / Avg"><span class="${pnlClass}">${fmtNum(r.lastPrice)}</span><span class="tf-sub">${fmtNum(r.avgPrice)}</span></td>
@@ -224,11 +299,11 @@
                       <td data-label="Haircut"><strong>${r.haircutPct || 0}%</strong><span class="tf-sub">${fmtNum(r.haircutValue)}</span></td>
                       <td data-label="" class="center">
                         <div class="tf-act-group">
-                          <button class="tf-btn-sm tf-btn-sell" data-sell="${r.ticker}">Sell</button>
-                          <button class="tf-btn-sm tf-btn-buy" data-buy="${r.ticker}">Buy</button>
+                          <button class="tf-btn-sm tf-btn-sell" data-sell="${esc(r.ticker)}">Sell</button>
+                          <button class="tf-btn-sm tf-btn-buy" data-buy="${esc(r.ticker)}">Buy</button>
                         </div>
                       </td>
-                      <td data-label="" class="center"><button class="tf-btn-sm tf-btn-share" data-share="${r.ticker}">Share</button></td>
+                      <td data-label="" class="center"><button class="tf-btn-sm tf-btn-share" data-share="${esc(r.ticker)}">Share</button></td>
                     </tr>`;
                 }).join("")}
               </tbody>
@@ -248,22 +323,24 @@
         ${state.activeTab === "gnl" ? `
           <div class="tf-pf-table-wrap">
             <table class="tf-pf-table tf-pf-table--cards">
-              <thead><tr><th>Ticker</th><th>Type</th><th>Lots</th><th>Price</th><th>Realized P&L</th><th>Date</th></tr></thead>
+              <thead><tr><th>Ticker</th><th>Type</th><th>Lots</th><th>Price</th><th>Realized P&L</th><th>Date</th><th class="center">Hapus</th></tr></thead>
               <tbody>
                 ${state.txHistory.length === 0 ? `
-                  <tr><td colspan="6" class="center" style="padding:28px;color:#8b949e;">Belum ada riwayat transaksi.</td></tr>
+                  <tr><td colspan="7" class="center" style="padding:28px;color:#8b949e;">Belum ada riwayat transaksi.</td></tr>
                 ` : state.txHistory.map((tx) => `
                   <tr>
-                    <td data-label=""><strong>${tx.ticker}</strong></td>
+                    <td data-label=""><strong>${esc(tx.ticker)}</strong></td>
                     <td data-label="Tipe" class="${tx.type === "BUY" ? "tf-pos" : "tf-neg"}">${tx.type}</td>
                     <td data-label="Lot">${tx.lots}</td>
                     <td data-label="Harga">${fmtNum(tx.price)}</td>
                     <td data-label="Realized P&L" class="${tx.realizedPnL > 0 ? "tf-pos" : tx.realizedPnL < 0 ? "tf-neg" : "tf-neu"}">${tx.type === "SELL" ? fmtIDR(tx.realizedPnL) : "-"}</td>
                     <td data-label="Tanggal">${new Date(tx.createdAt).toLocaleDateString("id-ID")}</td>
+                    <td data-label="" class="center"><button class="tf-btn-sm tf-btn-sell" data-del="${esc(tx.id)}">Hapus</button></td>
                   </tr>`).join("")}
               </tbody>
             </table>
           </div>
+          ${state.txHistory.length ? `<div style="padding:12px;text-align:right;"><button class="tf-btn-sm tf-btn-sell" id="tfBtnClear">Hapus Semua Histori</button></div>` : ""}
         ` : ""}
 
         ${state.activeTab === "sectors" ? (() => {
@@ -277,7 +354,7 @@
                   const pct = totalMarket > 0 ? (val / totalMarket) * 100 : 0;
                   return `
                     <div class="tf-sector-row">
-                      <div class="tf-sector-meta"><strong>${sec}</strong><span>${fmtIDR(val)} (${pct.toFixed(1)}%)</span></div>
+                      <div class="tf-sector-meta"><strong>${esc(sec)}</strong><span>${fmtIDR(val)} (${pct.toFixed(1)}%)</span></div>
                       <div class="tf-sector-track"><div class="tf-sector-fill" style="width:${pct}%"></div></div>
                     </div>`;
                 }).join("")}
@@ -301,6 +378,8 @@
     root.querySelector("#tfBtnAddPos")?.addEventListener("click", () => {
       window.FolkPortfolioUI.openTxModal({ type: "BUY", onSubmit: handleTxSubmit });
     });
+    root.querySelectorAll("[data-del]").forEach((b) => { b.onclick = () => deleteTransaction(b.dataset.del); });
+    root.querySelector("#tfBtnClear")?.addEventListener("click", clearHistory);
     root.querySelectorAll("[data-buy]").forEach((b) => {
       b.onclick = () => {
         const p = rows.find((x) => x.ticker === b.dataset.buy);

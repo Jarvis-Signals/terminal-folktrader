@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dti-shell-v1.5.6-r11';
+const CACHE_NAME = 'dti-shell-v1.5.6-r13';
 
 const CORE_ASSETS = [
   './',
@@ -44,7 +44,12 @@ const OPTIONAL_ASSETS = [
   './data/holidays/2024.json',
   './data/holidays/2025.json',
   './data/holidays/2026.json',
-  './data/holidays/2027.json'
+  './data/holidays/2027.json',
+  // Portfolio (opsional)
+  './portfolio.html',
+  './css/portfolio.css',
+  './js/portfolio-view.js',
+  './js/portfolio-modals.js'
 ];
 
 function fetchFresh(requestOrUrl, redirect = 'follow') {
@@ -191,7 +196,12 @@ self.addEventListener('fetch', (event) => {
     const isScreenerPage =
       normalizedPath.endsWith('/screener') ||
       normalizedPath.endsWith('/screener.html');
-    const fallback = isCalcPage
+    const isPortfolioPage =
+      normalizedPath.endsWith('/portfolio') ||
+      normalizedPath.endsWith('/portfolio.html');
+    const fallback = isPortfolioPage
+      ? './portfolio.html'
+      : isCalcPage
       ? './kalkulator'
       : isMappingPage
         ? './mappingidea'
