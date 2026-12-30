@@ -7595,8 +7595,8 @@ function persistArchivedMapSafe() {
 
 function shouldTryRefineHitAt(rec, item, nowMs = Date.now()) {
   if (!item || item.StatusLocked === true) return false;
-  const reason = String(rec?.hitReason || item?.HitReason || '').trim().toUpperCase();
-  if (reason === 'MANUAL') return false;
+  const isManual = [rec?.hitReason, item.HitReason].some((r) => String(r || '').trim().toUpperCase() === 'MANUAL');
+  if (isManual) return false;
 
   const status = rec?.status;
   if (status !== 'Target Archived' && status !== 'Hit Stoploss') return false;

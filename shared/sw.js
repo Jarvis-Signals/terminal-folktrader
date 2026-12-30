@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dti-shell-v1.5.6-r6';
+const CACHE_NAME = 'dti-shell-v1.5.6-r9';
 
 const CORE_ASSETS = [
   './',
@@ -15,6 +15,7 @@ const CORE_ASSETS = [
   './js/utils.js',
   './js/api.js',
   './js/firebase-client.js',
+  './js/firebase-appcheck.js',
   './js/pwa.js',
   './js/disclaimer.js',
   './js/confirm-dialog.js',

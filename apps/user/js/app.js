@@ -7311,8 +7311,8 @@ function persistArchivedMapSafe() {
 
 function shouldTryRefineHitAt(rec, item, nowMs = Date.now()) {
   if (!item || item.StatusLocked === true) return false;
-  const reason = String(rec?.hitReason || item?.HitReason || '').trim().toUpperCase();
-  if (reason === 'MANUAL') return false;
+  const isManual = [rec?.hitReason, item.HitReason].some((r) => String(r || '').trim().toUpperCase() === 'MANUAL');
+  if (isManual) return false;
 
   const status = rec?.status;
   if (status !== 'Target Archived' && status !== 'Hit Stoploss') return false;
@@ -9165,6 +9165,34 @@ function applyAppVersion() {
   });
 }
 
+async function enablePush({ silent = false } = {}) {
+  try {
+    // Minta izin lebih dulu selagi masih dalam gesture klik
+    if (!silent && (await Notification.requestPermission()) !== 'granted') {
+      showToast('Izin notifikasi ditolak.');
+      return;
+    }
+    const { enableNewSignalPushNotifications } = await import('./firebase-notifications.js');
+    const res = await enableNewSignalPushNotifications(({ data = {} }) => {
+      showToast(`${data.title || 'Sinyal Baru'} — ${data.body || ''}`, 6000);
+    });
+    if (!silent) showToast(res.ok ? 'Notifikasi sinyal baru aktif.' : res.error);
+  } catch (err) {
+    console.warn('Aktivasi notifikasi gagal:', err);
+    if (!silent) showToast('Gagal mengaktifkan notifikasi.');
+  }
+}
+
+function initPushButton() {
+  const btn = document.getElementById('notifyBtn');
+  const supported = 'Notification' in window && 'serviceWorker' in navigator && 'PushManager' in window;
+  if (!btn || !supported || !isFirebaseBackendActive()) return;
+  btn.hidden = false;
+  btn.addEventListener('click', () => void enablePush());
+  // Izin sudah diberikan: segarkan token & pasang listener foreground
+  if (Notification.permission === 'granted') void enablePush({ silent: true });
+}
+
 function init() {
   initTheme();
   applyAppVersion();
@@ -9183,6 +9211,7 @@ function init() {
   startLiveClock();
   void ensureIdxHolidaysLoaded({ remoteUrlTemplate: CONFIG.IDX_HOLIDAYS_API_URL, onUpdate: () => updateLiveClock(true) });
   syncMarketSocketDot();
+  initPushButton();
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
       startLiveClock();

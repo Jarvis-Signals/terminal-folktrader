@@ -12,30 +12,24 @@ firebase.initializeApp({
 
 const messaging = firebase.messaging();
 
-messaging.onBackgroundMessage((payload) => {
-  const title = payload.notification?.title || 'Sinyal Baru!';
-  const options = {
-    body: payload.notification?.body || 'Cek detail sinyal terbaru di Terminal.',
-    icon: './icon-192.png',
-    data: {
-      url: payload.data?.url || './',
-      signalId: payload.data?.signalId || ''
-    }
-  };
-  self.registration.showNotification(title, options);
-});
+self.addEventListener('install', () => self.skipWaiting());
+
+messaging.onBackgroundMessage(({ data = {}, notification }) =>
+  notification ? undefined : self.registration.showNotification(data.title || 'Sinyal Baru!', {
+    body: data.body || 'Cek detail sinyal terbaru di Terminal.',
+    icon: './icons/icon-192.png',
+    tag: data.signalId || undefined,
+    data: { url: data.url || './' }
+  })
+);
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const targetUrl = event.notification.data?.url || './';
+  const targetUrl = new URL(event.notification.data?.url || './', self.location.href).href;
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
-      for (const client of windowClients) {
-        if (client.url.includes(targetUrl) && 'focus' in client) {
-          return client.focus();
-        }
-      }
-      if (clients.openWindow) return clients.openWindow(targetUrl);
+      const open = windowClients.find((c) => c.url.startsWith(targetUrl));
+      return open ? open.focus() : clients.openWindow(targetUrl);
     })
   );
 });

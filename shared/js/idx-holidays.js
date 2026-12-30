@@ -9,20 +9,24 @@
  */
 import { registerIdxHolidaysYear } from './utils.js';
 
-const CACHE_KEY = 'dti_idx_holidays_cache_v1';
+const CACHE_KEY = 'dti_idx_holidays_cache_v3';
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const FETCH_TIMEOUT_MS = 6000;
+// Respons API dianggap lengkap bila memuat minimal sekian tanggal setahun
+const MIN_COMPLETE_ENTRIES = 15;
 
 function normalizeHolidayPayload(year, raw) {
-  const list = Array.isArray(raw?.holidays) ? raw.holidays : [];
+  // Snapshot lokal: { year, holidays }. API tanggalmerah: { success, data, meta }.
+  const list = [raw?.holidays, raw?.data].find(Array.isArray) || [];
   return {
-    year: Number(raw?.year || year),
+    year: Number(year),
     holidays: list
-      .filter((h) => h && /^\d{4}-\d{2}-\d{2}$/.test(String(h.date || '')))
+      .filter((h) => h && /^\d{4}-\d{2}-\d{2}$/.test(String(h.date || '')) && String(h.date).startsWith(`${year}-`))
       .map((h) => ({
         date: String(h.date).trim(),
         day: String(h.day || '').trim(),
         name: String(h.name || 'Hari Libur Nasional').trim(),
-        type: h.type === 'leave' ? 'leave' : 'holiday'
+        type: h.type === 'leave' || h.type === 'exchange' ? h.type : 'holiday'
       }))
   };
 }
@@ -56,6 +60,16 @@ export function hydrateIdxHolidaysFromStorage() {
   return loaded;
 }
 
+async function fetchHolidayList(year, url) {
+  try {
+    const res = await fetch(url, { cache: 'no-cache', signal: AbortSignal.timeout?.(FETCH_TIMEOUT_MS) });
+    if (!res || !res.ok) return [];
+    return normalizeHolidayPayload(year, await res.json()).holidays;
+  } catch {
+    return [];
+  }
+}
+
 export async function ensureIdxHolidaysLoaded({
   years = [],
   remoteUrlTemplate = '',
@@ -82,36 +96,24 @@ export async function ensureIdxHolidaysLoaded({
         return;
       }
 
-      const sources = [];
-      if (remoteUrlTemplate && typeof remoteUrlTemplate === 'string') {
-        const remoteUrl = remoteUrlTemplate.trim().replace(/\{year\}/g, key);
-        if (/^https?:\/\//i.test(remoteUrl)) {
-          let remoteSource = 'remote';
-          try {
-            remoteSource = new URL(remoteUrl).hostname || 'remote';
-          } catch {
-            // Fallback label 'remote' bila URL tidak dapat diparsing
-          }
-          sources.push({ url: remoteUrl, source: remoteSource });
-        }
-      }
-      sources.push({ url: `./data/holidays/${key}.json`, source: 'snapshot-lokal' });
+      const remoteUrl = String(remoteUrlTemplate || '').trim().replace(/\{year\}/g, key);
+      const useRemote = /^https?:\/\//i.test(remoteUrl);
+      const [local, remote] = await Promise.all([
+        fetchHolidayList(yr, `./data/holidays/${key}.json`),
+        useRemote ? fetchHolidayList(yr, remoteUrl) : []
+      ]);
 
-      for (const src of sources) {
-        try {
-          const res = await fetch(src.url, { cache: 'no-cache' });
-          if (!res || !res.ok) continue;
-          const raw = await res.json();
-          const normalized = normalizeHolidayPayload(yr, raw);
-          if (normalized.holidays.length === 0) continue;
-          registerIdxHolidaysYear(yr, normalized.holidays, src.source);
-          cache[key] = { fetchedAt: now, source: src.source, data: normalized };
-          updated = true;
-          return;
-        } catch {
-          // Lanjut ke sumber berikutnya (snapshot lokal)
-        }
-      }
+      // API lengkap = acuan (libur yang dibatalkan ikut hilang); hanya libur khusus bursa (type 'exchange') dari lokal yang dipertahankan.
+      // API tidak lengkap / gagal = digabung dengan lokal.
+      const base = remote.length >= MIN_COMPLETE_ENTRIES ? local.filter((h) => h.type === 'exchange') : local;
+      const merged = [...new Map([...base, ...remote].map((h) => [h.date, h])).values()];
+      if (merged.length === 0) return;
+
+      const source = remote.length ? new URL(remoteUrl).hostname : 'snapshot-lokal';
+      registerIdxHolidaysYear(yr, merged, source);
+      // API gagal: fetchedAt 0 supaya dicoba lagi pada pemuatan berikutnya
+      cache[key] = { fetchedAt: useRemote && !remote.length ? 0 : now, source, data: { year: yr, holidays: merged } };
+      updated = true;
     })
   );
 
