@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Portfolio Tracker — Folk Trader Terminal</title>
+  <link rel="stylesheet" href="./css/styles.css" />
+  <link rel="stylesheet" href="../../shared/css/portfolio.css" />
+</head>
+<body>
+  <main style="max-width: 1180px; margin: 24px auto; padding: 0 16px;">
+    <div id="folkPortfolioRoot"></div>
+  </main>
+
+  <div id="tfTxModal" class="tf-modal-backdrop" role="dialog" aria-modal="true">
+    <div class="tf-modal">
+      <div class="tf-modal-header">
+        <h3 class="tf-modal-title" id="tfTxTitle">RECORD TRANSACTION</h3>
+        <button type="button" class="tf-close-btn" data-close="tfTxModal">&times;</button>
+      </div>
+      <form id="tfTxForm" class="tf-modal-body">
+        <div class="tf-seg">
+          <button type="button" id="tfTabBuy" class="active-buy">BUY</button>
+          <button type="button" id="tfTabSell">SELL</button>
+        </div>
+        <div class="tf-grid-2">
+          <div class="tf-field">
+            <label for="tfTicker">Ticker (IDX)</label>
+            <input id="tfTicker" type="text" placeholder="HUMI" maxlength="6" required />
+          </div>
+          <div class="tf-field">
+            <label for="tfSector">Sector</label>
+            <select id="tfSector">
+              <option value="Energy">Energy</option>
+              <option value="Financials">Financials</option>
+              <option value="Basic Materials">Basic Materials</option>
+              <option value="Consumer">Consumer</option>
+              <option value="Infrastructure">Infrastructure</option>
+              <option value="Tech">Tech</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+        </div>
+        <div class="tf-grid-2">
+          <div class="tf-field">
+            <label for="tfLots">Lots (1 Lot = 100)</label>
+            <input id="tfLots" type="number" min="1" step="1" value="1" required />
+          </div>
+          <div class="tf-field">
+            <label for="tfPrice">Price (Rp)</label>
+            <input id="tfPrice" type="number" min="1" step="1" value="75" required />
+          </div>
+        </div>
+        <div class="tf-grid-2">
+          <div class="tf-field">
+            <label for="tfFee">Fee (%)</label>
+            <input id="tfFee" type="number" min="0" max="5" step="0.01" value="0.15" />
+          </div>
+          <div class="tf-field">
+            <label for="tfNote">Note (Optional)</label>
+            <input id="tfNote" type="text" placeholder="Breakout MA20" />
+          </div>
+        </div>
+        <div class="tf-summary">
+          <div class="tf-summary-row"><span>Gross Value</span><strong id="tfSumGross">Rp 7,500</strong></div>
+          <div class="tf-summary-row"><span>Est. Fee</span><strong id="tfSumFee">Rp 11</strong></div>
+          <div class="tf-summary-row"><span>Net Total</span><strong id="tfSumNet">Rp 7,511</strong></div>
+        </div>
+        <button type="submit" id="tfSubmitBtn" class="tf-btn-primary is-buy">SAVE BUY TRANSACTION</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="tfShareModal" class="tf-modal-backdrop" role="dialog" aria-modal="true">
+    <div class="tf-modal">
+      <div class="tf-modal-header">
+        <h3 class="tf-modal-title">SHARE PORTFOLIO CARD</h3>
+        <button type="button" class="tf-close-btn" data-close="tfShareModal">&times;</button>
+      </div>
+      <div class="tf-modal-body">
+        <canvas id="tfShareCanvas" width="720" height="420" class="tf-share-preview"></canvas>
+        <div class="tf-themes" id="tfThemePicker">
+          <button type="button" class="tf-theme-btn is-active" data-theme="terminal">Terminal</button>
+          <button type="button" class="tf-theme-btn" data-theme="bull">Bull</button>
+          <button type="button" class="tf-theme-btn" data-theme="bear">Bear</button>
+          <button type="button" class="tf-theme-btn" data-theme="gold">Gold</button>
+        </div>
+        <button type="button" id="tfDownloadPng" class="tf-btn-primary">Save Image (.PNG)</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="../../shared/js/portfolio-modals.js"></script>
+  <script src="../../shared/js/portfolio-view.js"></script>
+  <script>
+    window.FolkPortfolioView.init({ refCode: "M66CAD38" });
+  </script>
+</body>
+</html>
