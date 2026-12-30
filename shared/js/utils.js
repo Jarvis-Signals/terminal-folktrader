@@ -643,12 +643,20 @@ function extractPeriodStartDateDetails(rawPeriod) {
   return parseStartDateDetails(cleaned);
 }
 
-// Tetap kompatibel untuk normalizeStartDateKey / ID sheet_* / data localStorage lama
+// Prioritas diselaraskan dengan getSignalEvalStartInfo: StartDate -> Period -> createdAt
 export function parseStartTimestampSec(item) {
+  const startDetails = parseStartDateDetails(item?.StartDate);
+  if (startDetails && Number.isFinite(startDetails.timestampSec)) {
+    return startDetails.timestampSec;
+  }
+  const periodDetails = extractPeriodStartDateDetails(item?.Period);
+  if (periodDetails && Number.isFinite(periodDetails.timestampSec)) {
+    return periodDetails.timestampSec;
+  }
   if (Number.isFinite(item?.createdAt) && item.createdAt > 0) {
     return Math.floor(item.createdAt / 1000);
   }
-  return parseStartDateDetails(item?.StartDate)?.timestampSec ?? null;
+  return null;
 }
 
 // Waktu awal evaluasi candle & harga live:
@@ -1123,7 +1131,7 @@ export function findPendingSplit(item, quote, archivedRecord, config = {}) {
 /**
  * Mengevaluasi apakah harga Yahoo Finance telah menyentuh Target Price (TP) atau Stop Loss (SL).
  * - TP tersentuh -> status otomatis 'Target Archived' & pindah ke tab 'Archived' sesuai config
- * - SL tersentuh -> status otomatis 'Stoploss Hit' & pindah ke tab 'Stoploss' sesuai config
+ * - SL tersentuh -> status otomatis 'Hit Stoploss' & pindah ke tab 'Stoploss' sesuai config
  * Jika terdapat riwayat candle sejak StartDate/createdAt, pengecekan dilakukan secara kronologis
  * agar level pertama yang tersentuh (TP atau SL) tercatat akurat sesuai harga yang ditambahkan.
  */
@@ -1542,24 +1550,25 @@ export function evaluateTargetStatus(item, quote, archivedRecord, config = {}, b
     });
   };
 
-  if (startSec && rawCandles.length > 0) {
-    for (const c of rawCandles) {
-      if (!candleMatchesStart(c) || c.ts < reopenSec) continue;
-      for (const t of targets) {
-        const hit = isPriceBreakingTP(
-          isLong ? c.high : c.low,
-          t.price,
-          isLong,
-          requireBreakOneTickTP,
-          isIdxSymbol
-        );
-        if (hit) markTargetHit(t, isLong ? c.high : c.low, c.ts * 1000);
-      }
+  const markCandleTargets = (c) => {
+    if (!c || c.ts < reopenSec) return;
+    for (const t of targets) {
+      const hit = isPriceBreakingTP(
+        isLong ? c.high : c.low,
+        t.price,
+        isLong,
+        requireBreakOneTickTP,
+        isIdxSymbol
+      );
+      if (hit) markTargetHit(t, isLong ? c.high : c.low, c.ts * 1000);
     }
-  } else if (Number.isFinite(currentPrice) && isLiveExitAllowed) {
+  };
+
+  const markLiveTargets = (useDayRange = false) => {
+    if (!Number.isFinite(currentPrice) || !isLiveExitAllowed) return;
     let ch = currentPrice;
     let cl = currentPrice;
-    if (canUseLiveDayRange) {
+    if (useDayRange) {
       if (Number.isFinite(quote?.dayHigh) && quote.dayHigh > ch) ch = quote.dayHigh;
       if (Number.isFinite(quote?.dayLow) && quote.dayLow < cl) cl = quote.dayLow;
     }
@@ -1571,9 +1580,83 @@ export function evaluateTargetStatus(item, quote, archivedRecord, config = {}, b
         requireBreakOneTickTP,
         isIdxSymbol
       );
-      if (hit) markTargetHit(t, isLong ? Math.max(currentPrice, ch) : Math.min(currentPrice, cl), liveTimestamp);
+      if (hit) {
+        markTargetHit(t, isLong ? Math.max(currentPrice, ch) : Math.min(currentPrice, cl), liveTimestamp);
+      }
     }
-  }
+  };
+
+  const seedHitTargetsChronologically = ({
+    stopAtSl = false,
+    stopAtTp = false,
+    bepStopPrice = NaN,
+    maxHitAtMs = null
+  } = {}) => {
+    const hasMaxMs = Number.isFinite(maxHitAtMs) && maxHitAtMs > 0;
+    if (startSec && rawCandles.length > 0) {
+      let tp1Seen = false;
+      for (const c of rawCandles) {
+        if (!candleMatchesStart(c) || c.ts < reopenSec) continue;
+        if (hasMaxMs) {
+          if (rawCandlesIsDaily) {
+            const cDate = formatDateInOffset(c.ts, offsetSec);
+            const maxDate = formatDateInOffset(Math.floor(maxHitAtMs / 1000), offsetSec);
+            if (cDate > maxDate) break;
+          } else if (c.ts * 1000 > maxHitAtMs) {
+            break;
+          }
+        }
+        if (stopAtSl) {
+          const slCheck = tp1Seen && Number.isFinite(bepStopPrice) && bepStopPrice > 0
+            ? bepStopPrice
+            : slNum;
+          if (Number.isFinite(slCheck)) {
+            const barSL = isPriceBreakingSL(
+              isLong ? c.low : c.high,
+              slCheck,
+              isLong,
+              requireBreakOneTickSL,
+              isIdxSymbol
+            );
+            if (barSL) {
+              const barTP =
+                stopAtTp &&
+                Number.isFinite(finalTpNum) &&
+                isPriceBreakingTP(isLong ? c.high : c.low, finalTpNum, isLong, requireBreakOneTickTP, isIdxSymbol);
+              const tpCloser =
+                barTP &&
+                Number.isFinite(c.open) &&
+                Math.abs(c.open - finalTpNum) < Math.abs(c.open - slCheck);
+              if (tpCloser) {
+                markCandleTargets(c);
+              }
+              break;
+            }
+          }
+        }
+        markCandleTargets(c);
+        if (stopAtTp && Number.isFinite(finalTpNum)) {
+          const barTP = isPriceBreakingTP(isLong ? c.high : c.low, finalTpNum, isLong, requireBreakOneTickTP, isIdxSymbol);
+          if (barTP) break;
+        }
+        if (!tp1Seen && targets[0]) {
+          const hitTp1 = isPriceBreakingTP(isLong ? c.high : c.low, targets[0].price, isLong, requireBreakOneTickTP, isIdxSymbol);
+          if (hitTp1) tp1Seen = true;
+        }
+      }
+    } else if (Number.isFinite(currentPrice) && isLiveExitAllowed && !hasMaxMs) {
+      if (stopAtSl && Number.isFinite(slNum)) {
+        let ch = currentPrice;
+        let cl = currentPrice;
+        if (canUseLiveDayRange) {
+          if (Number.isFinite(quote?.dayHigh) && quote.dayHigh > ch) ch = quote.dayHigh;
+          if (Number.isFinite(quote?.dayLow) && quote.dayLow < cl) cl = quote.dayLow;
+        }
+        if (isPriceBreakingSL(isLong ? cl : ch, slNum, isLong, requireBreakOneTickSL, isIdxSymbol)) return;
+      }
+      markLiveTargets(canUseLiveDayRange);
+    }
+  };
 
   const getHitTargetsList = (markAll = false) => {
     if (markAll) {
@@ -1590,13 +1673,6 @@ export function evaluateTargetStatus(item, quote, archivedRecord, config = {}, b
     }
     return targets.filter((t) => hitTargetsMap.has(t.key)).map((t) => hitTargetsMap.get(t.key));
   };
-
-  const nextTarget = targets.find((t) => !hitTargetsMap.has(t.key)) || finalTarget || null;
-  const refTpForDist = nextTarget?.price ?? finalTpNum;
-  const distanceToTpPct =
-    Number.isFinite(currentPrice) && Number.isFinite(refTpForDist) && currentPrice > 0
-      ? ((refTpForDist - currentPrice) / currentPrice) * 100 * (isLong ? 1 : -1)
-      : NaN;
 
   const distanceToSlPct =
     Number.isFinite(currentPrice) && Number.isFinite(slNum) && currentPrice > 0
@@ -1631,13 +1707,27 @@ export function evaluateTargetStatus(item, quote, archivedRecord, config = {}, b
       ? overrideEffectiveAvg
       : computedAvg;
 
+    const closedStatus = extraState?.closedStatus || null;
+    const isClosedState = closedStatus === 'Target Archived' || closedStatus === 'Hit Stoploss';
+    const isClosedBep =
+      closedStatus === 'Hit Stoploss' &&
+      String(extraState?.hitReason || '').trim().toUpperCase() === 'BEP';
+    const isClosedNonBepSL = closedStatus === 'Hit Stoploss' && !isClosedBep;
+
+    const nextTarget = targets.find((t) => !hitTargetsMap.has(t.key)) || finalTarget || null;
+    const refTpForDist = nextTarget?.price ?? finalTpNum;
+    const distanceToTpPct =
+      Number.isFinite(currentPrice) && Number.isFinite(refTpForDist) && currentPrice > 0
+        ? ((refTpForDist - currentPrice) / currentPrice) * 100 * (isLong ? 1 : -1)
+        : NaN;
+
     const tp1Key = targets[0]?.key || 'TP1';
     const tp1IsHit = hitTargetsMap.has(tp1Key) || hitTargetsMap.has('TP1');
     const bepLevel = Number.isFinite(effectiveAvg) && effectiveAvg > 0 ? effectiveAvg : entryNum;
     const forceAutoBep = extraState?.forceAutoBep === true;
     const autoBepActive = Boolean(
       forceAutoBep ||
-      (autoBepEnabled && tp1IsHit && Number.isFinite(bepLevel) && bepLevel > 0)
+      (!isClosedNonBepSL && autoBepEnabled && tp1IsHit && Number.isFinite(bepLevel) && bepLevel > 0)
     );
     const effectiveSl =
       forceAutoBep && Number.isFinite(extraState?.bepPrice) && extraState.bepPrice > 0
@@ -1645,9 +1735,6 @@ export function evaluateTargetStatus(item, quote, archivedRecord, config = {}, b
         : autoBepActive
           ? bepLevel
           : slNum;
-    const isClosedBep =
-      extraState?.closedStatus === 'Hit Stoploss' &&
-      String(extraState?.hitReason || '').trim().toUpperCase() === 'BEP';
 
     const targetMarkers = [];
     if (Number.isFinite(effectiveAvg) && Number.isFinite(finalTpNum) && finalTpNum !== effectiveAvg) {
@@ -1686,8 +1773,6 @@ export function evaluateTargetStatus(item, quote, archivedRecord, config = {}, b
         ? ((currentPrice - effectiveAvg) / effectiveAvg) * 100 * (isLong ? 1 : -1)
         : NaN;
 
-    const closedStatus = extraState?.closedStatus || null;
-    const isClosedState = closedStatus === 'Target Archived' || closedStatus === 'Hit Stoploss';
     const ladderPrice = isClosedState && Number.isFinite(extraState?.dotPrice)
       ? extraState.dotPrice
       : currentPrice;
@@ -2017,6 +2102,17 @@ export function evaluateTargetStatus(item, quote, archivedRecord, config = {}, b
       lockedStatus === 'Target Archived' || lockedStatus === 'Hit Stoploss'
         ? (Number.isFinite(lockedDocHitPrice) ? lockedDocHitPrice : (Number.isFinite(currentPrice) ? currentPrice : null))
         : null;
+    if (lockedStatus === 'Target Archived') {
+      seedHitTargetsChronologically({ stopAtTp: true, maxHitAtMs: lockedDocHitAt });
+    } else if (lockedStatus === 'Hit Stoploss') {
+      seedHitTargetsChronologically({
+        stopAtSl: true,
+        bepStopPrice: isLockedBep ? lockedTargetLevel : NaN,
+        maxHitAtMs: lockedDocHitAt
+      });
+    } else {
+      seedHitTargetsChronologically({ stopAtSl: false });
+    }
     return {
       status: lockedStatus,
       tab: lockedTab,
@@ -2057,6 +2153,7 @@ export function evaluateTargetStatus(item, quote, archivedRecord, config = {}, b
       : NaN;
 
     if (recStatus === 'Target Archived') {
+      seedHitTargetsChronologically({ stopAtTp: true, maxHitAtMs: archivedRecord.hitAt });
       return {
         status: 'Target Archived',
         tab: targetArchivedTab,
@@ -2087,6 +2184,11 @@ export function evaluateTargetStatus(item, quote, archivedRecord, config = {}, b
             ? archivedRecord.targetLevel
             : (Number.isFinite(savedAvg) ? savedAvg : entryNum))
         : slNum;
+      seedHitTargetsChronologically({
+        stopAtSl: true,
+        bepStopPrice: isRecBep ? recTarget : NaN,
+        maxHitAtMs: archivedRecord.hitAt
+      });
       return {
         status: 'Hit Stoploss',
         tab: targetSLTab,
@@ -2114,10 +2216,14 @@ export function evaluateTargetStatus(item, quote, archivedRecord, config = {}, b
   }
 
   const manualLower = String(item?.Status || '').toLowerCase();
-  const buildManualResult = (fallbackPrice = NaN) => {
+  const buildManualResult = (fallbackPrice = NaN, alreadyScanned = false) => {
     if (manualLower.includes('archived') || manualLower.includes('achieved')) {
       const docHitAt = Number.isFinite(Number(item?.HitAt)) && Number(item.HitAt) > 0 ? Number(item.HitAt) : null;
       const docHitAtSource = String(item?.HitAtSource || '').trim() || (docHitAt ? 'manual' : null);
+      if (!alreadyScanned || docHitAt) {
+        if (alreadyScanned) hitTargetsMap.clear();
+        seedHitTargetsChronologically({ stopAtTp: true, maxHitAtMs: docHitAt });
+      }
       return {
         status: 'Target Archived',
         tab: targetArchivedTab,
@@ -2160,6 +2266,12 @@ export function evaluateTargetStatus(item, quote, archivedRecord, config = {}, b
       const resolvedHitPrice = Number.isFinite(docHitPrice)
         ? docHitPrice
         : (Number.isFinite(fallbackPrice) ? fallbackPrice : null);
+      if (alreadyScanned) hitTargetsMap.clear();
+      seedHitTargetsChronologically({
+        stopAtSl: true,
+        bepStopPrice: isDocBep ? resolvedTarget : NaN,
+        maxHitAtMs: docHitAt
+      });
       return {
         status: 'Hit Stoploss',
         tab: targetSLTab,
@@ -2191,6 +2303,10 @@ export function evaluateTargetStatus(item, quote, archivedRecord, config = {}, b
     const manual = buildManualResult(NaN);
     if (manual) return manual;
 
+    seedHitTargetsChronologically({
+      stopAtSl: baseTab === 'Stoploss',
+      stopAtTp: baseTab === 'Archived'
+    });
     return {
       status: normalizeSignalStatus(item?.Status),
       tab: baseTab,
@@ -2318,6 +2434,7 @@ export function evaluateTargetStatus(item, quote, archivedRecord, config = {}, b
           return hitSLResult(isLong ? c.low : c.high, getCandleExitHitAtMs(c), { isBep: useBepThisCandle, bepLevel: effectiveSlThisCandle, hitAtSource: candleHitAtSource });
         }
         checkCandleBuys(c, finalTpNum);
+        markCandleTargets(c);
         return hitTPResult(isLong ? c.high : c.low, getCandleExitHitAtMs(c), candleHitAtSource);
       }
 
@@ -2327,10 +2444,12 @@ export function evaluateTargetStatus(item, quote, archivedRecord, config = {}, b
       }
       if (barTP) {
         checkCandleBuys(c, finalTpNum);
+        markCandleTargets(c);
         return hitTPResult(isLong ? c.high : c.low, getCandleExitHitAtMs(c), candleHitAtSource);
       }
 
       checkCandleBuys(c);
+      markCandleTargets(c);
 
       // Aktifkan tp1Reached SETELAH pengecekan SL pada candle yang sama
       // agar proteksi BEP berlaku mulai candle berikutnya (bebas look-ahead).
@@ -2401,6 +2520,7 @@ export function evaluateTargetStatus(item, quote, archivedRecord, config = {}, b
       }
       if (liveHitTP) {
         checkLiveBuys(false);
+        markLiveTargets(false);
         return hitTPResult(tpHitPrice, liveTimestamp, 'quote');
       }
       checkLiveBuys(true);
@@ -2410,6 +2530,7 @@ export function evaluateTargetStatus(item, quote, archivedRecord, config = {}, b
     if (tpHit) {
       // Hindari menandai Buy2/3 dari dayLow yang tidak diketahui urutannya bila sudah langsung hit TP
       checkLiveBuys(false);
+      markLiveTargets(canUseLiveDayRange);
       return hitTPResult(tpHitPrice, liveTimestamp, 'quote');
     }
     if (slHit) {
@@ -2418,9 +2539,10 @@ export function evaluateTargetStatus(item, quote, archivedRecord, config = {}, b
     }
 
     checkLiveBuys(canUseLiveDayRange);
+    markLiveTargets(canUseLiveDayRange);
   }
 
-  const manual = buildManualResult(currentPrice);
+  const manual = buildManualResult(currentPrice, true);
   if (manual) return manual;
 
   return {
@@ -2583,7 +2705,6 @@ export function formatMonthKeyShortLabel(monthKey) {
 
 const IDX_HOLIDAYS_BY_DATE = new Map();
 const IDX_HOLIDAY_LOADED_YEARS = new Set();
-let IDX_HOLIDAY_SOURCE_LABEL = '';
 
 function formatYmdFromParts(year, month1, day) {
   return `${String(year).padStart(4, '0')}-${String(month1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
@@ -2619,7 +2740,6 @@ export function registerIdxHolidaysYear(year, holidays, source = 'snapshot-lokal
     }
   }
   IDX_HOLIDAY_LOADED_YEARS.add(yr);
-  if (source) IDX_HOLIDAY_SOURCE_LABEL = String(source);
 }
 
 export function getIdxHolidayInfo(ymd) {
