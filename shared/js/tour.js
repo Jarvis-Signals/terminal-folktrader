@@ -124,7 +124,71 @@ function isAdminLocked() {
   return html.classList.contains('admin-gate-checking') || html.classList.contains('admin-gate-locked');
 }
 
+// Langkah tambahan: [selector, judul, penjelasan]. Elemen yang tidak tampil otomatis dilewati.
+const EXTRA_STEPS = {
+  index: [
+    ['#addSignalBtn', 'Tambah Sinyal', 'Buat trading idea dengan entry, target, dan stop loss.'],
+    ['#portfolioLinkBtn', 'Portfolio Tracker', 'Catat transaksi saham dan pantau untung rugi.'],
+    ['#refreshBtn', 'Segarkan Data', 'Ambil ulang sinyal dan harga terbaru.'],
+    ['#notifyBtn', 'Notifikasi', 'Aktifkan pemberitahuan saat ada sinyal baru.'],
+    ['#statusStrip', 'Status & Jam Bursa', 'Status sinkron data, sesi bursa IDX, dan jam WIB.'],
+    ['#starFilterBtn', 'Watchlist', 'Tampilkan hanya sinyal yang Anda beri bintang.'],
+    ['#monthFilterWrap', 'Filter Bulan', 'Saring sinyal selesai menurut bulan.'],
+    ['#userLocalStatsWrap', 'Sinyal Lokal', 'Sertakan sinyal buatan sendiri di statistik, serta ekspor atau impor datanya.'],
+    ['.btn-star', 'Bintang', 'Simpan kartu ke Watchlist.'],
+    ['.btn-copy-trigger', 'Harga Beli', 'Salin atau tandai level beli pada kartu.'],
+    ['.footer-btn-copy', 'Copy Plan', 'Salin rencana trading sebagai teks atau gambar.'],
+    ['.footer-btn-lot', 'Hitung Lot', 'Buka kalkulator dengan data sinyal ini.'],
+    ['.footer-btn-chart', 'Chart', 'Lihat chart harga beserta level entry, TP, dan SL.'],
+    ['.analysis-toggle', 'Read Analysis', 'Baca analisa lengkap sinyal.'],
+    ['[data-action="edit"]', 'Edit Sinyal', 'Ubah level atau status sinyal.'],
+    ['[data-action="clone"]', 'Duplikat Sinyal', 'Buat sinyal baru dari sinyal ini.'],
+    ['[data-action="unarchive"]', 'Buka Kembali', 'Kembalikan sinyal selesai ke daftar aktif.'],
+    ['[data-action="delete"]', 'Hapus Sinyal', 'Hapus sinyal dari daftar.']
+  ],
+  portfolio: [
+    ['.tf-pf-toolbar', 'Lot atau Lembar', 'Ganti satuan tampilan. Waktu pembaruan harga ada di bawah judul.'],
+    ['[data-buy]', 'Beli Lagi', 'Tambah lot. Harga rata-rata dihitung ulang.'],
+    ['[data-sell]', 'Jual', 'Jual sebagian atau seluruh posisi.'],
+    ['[data-share]', 'Share Card', 'Buat kartu performa saham dan unduh sebagai PNG.'],
+    ['[data-tab="performance"]', 'Performance', 'Ringkasan nilai pasar, modal, dan untung rugi.'],
+    ['[data-tab="gnl"]', 'Gain / Loss', 'Riwayat beli dan jual, hapus satu transaksi, atau hapus semua histori.'],
+    ['[data-tab="sectors"]', 'Sectors', 'Sebaran portofolio per sektor.']
+  ]
+};
+
+const COMMON_STEPS = [
+  ['#installBtn', 'Pasang Aplikasi', 'Pasang ke layar utama perangkat.'],
+  ['.calc-header-back', 'Kembali', 'Kembali ke daftar sinyal.'],
+  ['#mappingIdeaLinkBtn', 'Mapping Idea', 'Skenario harga dan analisa chart.'],
+  ['#screenerLinkBtn', 'Screener', 'Pemindai teknikal saham IDX.'],
+  ['#calcLinkBtn, a[href="./kalkulator"]', 'Kalkulator', 'Profit/loss, average, lot, target, R:R, dan dividen.'],
+  ['#portfolioLinkBtn', 'Portfolio', 'Catat transaksi dan pantau posisi.'],
+  ['#disclaimerBtn', 'Disclaimer', 'Ketentuan dan risiko penggunaan.'],
+  ['#themeBtn', 'Tema', 'Ikuti perangkat, terang, atau gelap.'],
+  ['.footer-version', 'Versi Aplikasi', 'Versi yang sedang dipakai.'],
+  ['[data-open-tour]', 'Panduan', 'Buka tur ini kapan saja.'],
+  ['[data-check-update]', 'Cek Update', 'Periksa versi terbaru aplikasi.']
+];
+
 function getAllSteps(page, mode) {
+  const toStep = ([selector, title, desc]) => ({ selector, title, desc });
+  const all = [
+    ...getPageSteps(page, mode),
+    ...(EXTRA_STEPS[page] || []).map(toStep),
+    ...COMMON_STEPS.map(toStep)
+  ];
+  // Satu langkah per elemen
+  const seen = new Set();
+  return all.filter((step) => {
+    const el = document.querySelector(step.selector);
+    if (!el || seen.has(el)) return false;
+    seen.add(el);
+    return true;
+  });
+}
+
+function getPageSteps(page, mode) {
   const isAdmin = mode === 'admin';
 
   if (page === 'mappingidea') {

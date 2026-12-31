@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dti-shell-v1.5.6-r15';
+const CACHE_NAME = 'dti-shell-v1.5.6-r16';
 
 const CORE_ASSETS = [
   './',
