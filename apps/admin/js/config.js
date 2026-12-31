@@ -85,21 +85,10 @@ export const CONFIG = {
   USER_APP_URL: 'https://dashboard.folktrader.my.id',
   // UID Firebase Auth yang diizinkan mengakses panel Admin (selaras dengan firestore.rules)
   ADMIN_UID: 'Wj8Pqb0qqlZYWPorQAvVzMRg6p02',
-  // Alias username -> email Firebase Auth (opsional, untuk login admin tanpa mengetik email penuh).
-  // Catatan keamanan: karena aplikasi ini web statis, nilai di sini terlihat di source code klien.
-  // Format key: huruf kecil tanpa spasi (case-insensitive saat dicocokkan).
-  ADMIN_USERNAME_ALIASES: {
-    'admin': 'jarvisfm.fund.id@gmail.com'
-  },
   // Khusus build user (ADMIN_MODE: false): izinkan tambah/edit/hapus sinyal pribadi di localStorage
   ALLOW_USER_LOCAL_CUSTOM_SIGNALS: false
 };
 
-/**
- * Mengonversi input login Admin (email atau alias username) menjadi email Firebase Auth.
- * - Input yang mengandung '@' langsung diperlakukan sebagai email biasa.
- * - Input tanpa '@' dicari pada CONFIG.ADMIN_USERNAME_ALIASES (case-insensitive).
- */
 export const ADMIN_UNAUTHORIZED_CODE = 'auth/unauthorized-admin-uid';
 
 export function isAuthorizedAdminUser(user) {
@@ -112,39 +101,13 @@ export function getAdminUnauthorizedMessage() {
   return 'Akses ditolak: akun ini tidak terdaftar sebagai Admin (UID tidak sesuai).';
 }
 
+// Login Admin memakai email lengkap (tanpa alias di source code)
 export function resolveAdminLoginEmail(identifier) {
-  const raw = String(identifier || '').trim();
-  if (!raw) {
-    return {
-      ok: false,
-      email: '',
-      isAlias: false,
-      error: 'Masukkan email atau username Admin terlebih dahulu.'
-    };
+  const email = String(identifier || '').trim();
+  if (!email.includes('@')) {
+    return { ok: false, email: '', error: 'Masukkan alamat email Admin lengkap.' };
   }
-  if (raw.includes('@')) {
-    return { ok: true, email: raw, isAlias: false };
-  }
-  const key = raw.toLowerCase();
-  const aliases = CONFIG.ADMIN_USERNAME_ALIASES && typeof CONFIG.ADMIN_USERNAME_ALIASES === 'object'
-    ? CONFIG.ADMIN_USERNAME_ALIASES
-    : {};
-  let matchedEmail = '';
-  for (const [aliasKey, mappedValue] of Object.entries(aliases)) {
-    if (String(aliasKey || '').trim().toLowerCase() === key) {
-      matchedEmail = String(mappedValue || '').trim();
-      break;
-    }
-  }
-  if (!matchedEmail || !matchedEmail.includes('@')) {
-    return {
-      ok: false,
-      email: '',
-      isAlias: true,
-      error: `Username "${raw}" belum terdaftar di ADMIN_USERNAME_ALIASES (js/config.js), atau gunakan alamat email Admin lengkap.`
-    };
-  }
-  return { ok: true, email: matchedEmail, isAlias: true };
+  return { ok: true, email };
 }
 
 export const STORAGE_KEYS = {

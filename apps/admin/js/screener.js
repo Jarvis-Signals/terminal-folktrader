@@ -2163,7 +2163,7 @@ function bindAdminEvents() {
     const pwd = dom.authPassword?.value || '';
     const remember = Boolean(dom.authRemember?.checked);
     if (!email || !pwd) {
-      showAuthAlert(dom.authAlert, 'Email/username dan password wajib diisi.');
+      showAuthAlert(dom.authAlert, 'Email dan password wajib diisi.');
       return;
     }
     scLastGateNotice = '';
@@ -2195,7 +2195,7 @@ function bindAdminEvents() {
     e.preventDefault();
     const email = dom.authResetEmail?.value.trim() || '';
     if (!email) {
-      showAuthAlert(dom.authResetAlert, 'Masukkan email atau username Admin.');
+      showAuthAlert(dom.authResetAlert, 'Masukkan email Admin.');
       return;
     }
     showAuthAlert(dom.authResetAlert, '');

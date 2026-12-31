@@ -93,7 +93,7 @@ export function sanitizeFirestoreDocId(rawId, { allowGenerate = false } = {}) {
 function getFirebaseErrorMessage(err, fallback = 'Operasi Firebase gagal') {
   const code = String(err?.code || '').trim();
   const map = {
-    'auth/invalid-credential': 'Email/username atau password salah.',
+    'auth/invalid-credential': 'Email atau password salah.',
     'auth/wrong-password': 'Password salah.',
     'auth/user-not-found': 'Akun email Admin tidak ditemukan di Firebase Auth.',
     'auth/invalid-email': 'Format email tidak valid.',
@@ -543,7 +543,7 @@ export async function initFirebaseAuthListener(onChange) {
 export async function signInFirebaseAdmin(email, password, { remember = true } = {}) {
   const rawIdentifier = String(email || '').trim();
   if (!rawIdentifier || !password) {
-    return { ok: false, error: 'Email/username dan password wajib diisi.' };
+    return { ok: false, error: 'Email dan password wajib diisi.' };
   }
   const resolved = resolveAdminLoginEmail(rawIdentifier);
   if (!resolved.ok) {

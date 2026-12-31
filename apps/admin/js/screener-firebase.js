@@ -151,7 +151,7 @@ export async function initScreenerAuth(onChange) {
 export function formatScreenerAuthError(err, fallback = 'Operasi autentikasi gagal.') {
   const code = String(err?.code || '').trim();
   const map = {
-    'auth/invalid-credential': 'Email/username atau password salah.',
+    'auth/invalid-credential': 'Email atau password salah.',
     'auth/wrong-password': 'Password salah.',
     'auth/user-not-found': 'Akun email Admin tidak ditemukan di Firebase Auth.',
     'auth/invalid-email': 'Format email tidak valid.',
@@ -169,7 +169,7 @@ export function formatScreenerAuthError(err, fallback = 'Operasi autentikasi gag
 export async function signInScreenerAdmin(email, password, { remember = true } = {}) {
   const rawIdentifier = String(email || '').trim();
   if (!rawIdentifier || !password) {
-    throw new Error('Email/username dan password Admin wajib diisi.');
+    throw new Error('Email dan password Admin wajib diisi.');
   }
   const resolved = resolveAdminLoginEmail(rawIdentifier);
   if (!resolved.ok) {

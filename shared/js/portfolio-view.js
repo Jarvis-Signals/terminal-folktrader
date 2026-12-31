@@ -290,7 +290,6 @@
                   <th data-sort="lots">${qtyLabel}</th>
                   <th data-sort="marketValue">Market / Invested</th>
                   <th data-sort="unrealizedPnL">Unrealized P&L</th>
-                  <th>Haircut</th>
                   <th class="center">Actions</th>
                   <th class="center">Share</th>
                 </tr>
@@ -314,7 +313,6 @@
                       <td data-label="Saldo"><strong>${fmtNum(qty)}</strong><span class="tf-sub">${state.viewMode === "lot" ? `${fmtNum(r.shares)} lembar` : `${fmtNum(r.lots)} lot`}</span></td>
                       <td data-label="Market / Invested"><strong>${fmtNum(r.marketValue)}</strong><span class="tf-sub">${fmtNum(r.investedValue)}</span></td>
                       <td data-label="Unrealized P&L" class="${pnlClass}"><strong>${sign}${fmtNum(r.unrealizedPnL)}</strong><span class="tf-sub ${pnlClass}">${sign}${r.unrealizedPct.toFixed(2)}%</span></td>
-                      <td data-label="Haircut"><strong>${r.haircutPct || 0}%</strong><span class="tf-sub">${fmtNum(r.haircutValue)}</span></td>
                       <td data-label="" class="center">
                         <div class="tf-act-group">
                           <button class="tf-btn-sm tf-btn-sell" data-sell="${esc(r.ticker)}">Sell</button>

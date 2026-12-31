@@ -448,6 +448,12 @@ function normalizeImportedUserLocalSignal(raw, index = 0) {
   const tp2Num = parsePrice(raw.TP2 ?? raw.tp2);
   const tp3Num = parsePrice(raw.TP3 ?? raw.tp3);
 
+  // SL tidak boleh mencapai target terjauh (trailing stop melewati Entry tetap sah)
+  if (Number.isFinite(slNum) && slNum > 0) {
+    const targets = [tpNum, tp2Num, tp3Num].filter((n) => Number.isFinite(n) && n > 0);
+    if (tpNum > entryNum ? slNum >= Math.max(...targets) : slNum <= Math.min(...targets)) return null;
+  }
+
   return {
     id: safeId,
     Ticker: rawTicker.replace(/\.JK$/i, ''),
@@ -524,6 +530,8 @@ async function importUserLocalSignalsJsonFile(file) {
     const normalized = rawList
       .map((item, idx) => normalizeImportedUserLocalSignal(item, idx))
       .filter(Boolean);
+    const skipped = rawList.length - normalized.length;
+    if (skipped > 0) console.warn(`Impor: ${skipped} baris tidak valid dilewati.`);
     if (!normalized.length) {
       showToast('Tidak ada sinyal pribadi yang valid ditemukan di file JSON.', 3600);
       return;
@@ -547,7 +555,7 @@ async function importUserLocalSignalsJsonFile(file) {
     state.signals = [...merged, ...nonLocalSignals];
     lastCardsMarkup = '';
     renderIdeas();
-    showToast(`Import selesai: ${added} baru, ${updated} diperbarui (total ${merged.length} pribadi).`, 3800);
+    showToast(`Import selesai: ${added} baru, ${updated} diperbarui (total ${merged.length} pribadi).${skipped > 0 ? `, ${skipped} tidak valid dilewati` : ''}`, 3800);
   } catch (err) {
     console.warn('Import JSON sinyal pribadi gagal:', err);
     showToast('Gagal membaca file JSON. Pastikan formatnya valid.', 3800);
@@ -8679,6 +8687,16 @@ function bindEvents() {
         const limit = editId ? farTp : entry;
         if (isLong ? sl >= limit : sl <= limit) {
           showToast(`Stop Loss harus ${isLong ? 'di bawah' : 'di atas'} ${editId ? 'target terjauh' : 'Entry'}`);
+          return;
+        }
+      }
+
+      // Level average down harus tersentuh sebelum SL (dilewati bila SL sudah trailing melewati Entry)
+      if (Number.isFinite(sl) && (isLong ? sl < entry : sl > entry)) {
+        const bad = [[buy2Raw, buy2, 'Buy 2'], [buy3Raw, buy3, 'Buy 3']]
+          .find(([raw, price]) => raw && (isLong ? price <= sl : price >= sl));
+        if (bad) {
+          showToast(`${bad[2]} harus ${isLong ? 'di atas' : 'di bawah'} Stop Loss`);
           return;
         }
       }
