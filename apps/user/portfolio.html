@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./css/styles.css" />
-  <link rel="stylesheet" href="../../shared/css/portfolio.css" />
+  <link rel="stylesheet" href="./css/portfolio.css" />
   <script>
     (function () {
       var pref = 'dark';
@@ -29,6 +29,12 @@
       root.setAttribute('data-theme-mode', pref);
     })();
   </script>
+  <style>
+    .widget-header { flex-wrap: wrap; gap: 8px; }
+    .widget-header nav { max-width: 100%; overflow-x: auto; }
+    .calc-hero { padding: 16px 16px 0; margin-bottom: 12px; }
+  </style>
+  <link rel="stylesheet" href="./css/tour.css" />
 </head>
 <body>
   <div class="widget">
@@ -55,6 +61,14 @@
       </div>
     </header>
 
+      <div id="updateBanner" class="update-banner" role="status" aria-live="polite" hidden>
+        <span id="updateBannerText">Versi baru aplikasi tersedia.</span>
+        <div class="update-banner-actions">
+          <button id="reloadAppBtn" type="button" class="update-btn">Muat Ulang</button>
+          <button id="dismissUpdateBtn" type="button" class="update-dismiss" aria-label="Tutup pemberitahuan">✕</button>
+        </div>
+      </div>
+
     <main class="calc-main" aria-label="Portfolio Tracker IDX">
       <section class="calc-hero">
         <div class="calc-hero-top">
@@ -68,9 +82,20 @@
     </main>
 
     <footer class="widget-footer">
-      <span>Powered <strong>Folk Trader</strong> 2026</span>
-      <span class="footer-dot">·</span>
-      <span>Data lokal browser</span>
+      <div class="footer-brand">
+        <span class="footer-logo-wrap" aria-hidden="true">
+          <img src="./assets/logo.png" alt="" class="brand-logo" width="20" height="20" />
+        </span>
+        <span class="footer-credit">Powered <strong>Folk Trader</strong> <span>2026</span><script>document.currentScript.previousElementSibling.textContent = new Date().getFullYear();</script></span>
+        <span class="footer-sep-dot" aria-hidden="true">·</span>
+        <span class="footer-version" data-app-version title="Versi aplikasi">v1.5.6</span>
+        <span class="footer-sep-dot" aria-hidden="true">·</span>
+        <button type="button" class="footer-disclaimer-btn" data-open-disclaimer>Disclaimer</button>
+        <span class="footer-sep-dot" aria-hidden="true">·</span>
+        <button type="button" class="footer-disclaimer-btn" data-open-tour>Panduan</button>
+        <span class="footer-sep-dot" aria-hidden="true">·</span>
+        <button type="button" class="footer-disclaimer-btn footer-update-btn" data-check-update hidden>Cek Update</button>
+      </div>
     </footer>
   </div>
 
@@ -111,7 +136,37 @@
   </script>
 
   <!-- Shared Portfolio Modules -->
-  <script src="../../shared/js/portfolio-modals.js" defer></script>
-  <script src="../../shared/js/portfolio-view.js" defer></script>
+  <script src="./js/portfolio-modals.js" defer></script>
+  <script src="./js/portfolio-view.js" defer></script>
+  <script type="module">
+    // Module berjalan sesudah script defer di atas
+    import { fetchYahooQuote } from './js/api.js';
+    window.FolkPortfolioView.setQuoteSource(fetchYahooQuote);
+
+    // Footer: versi, Disclaimer, Panduan, Cek Update
+    import { CONFIG } from './js/config.js';
+    import { initPWA } from './js/pwa.js';
+    import { initDisclaimer } from './js/disclaimer.js';
+    import { initTour } from './js/tour.js';
+
+    const toast = document.getElementById('toast');
+    let toastTimer;
+    const showToast = (text, ms = 2600) => {
+      toast.textContent = text;
+      toast.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove('show'), ms);
+    };
+    const onModalChange = () =>
+      document.body.classList.toggle('modal-open', Boolean(document.querySelector('.modal-backdrop.open')));
+
+    document.querySelectorAll('[data-app-version]').forEach((el) => { el.textContent = `v${CONFIG.APP_VERSION}`; });
+    initDisclaimer({ onModalChange, bindEscape: true });
+    initTour({ mode: 'user', page: 'portfolio', auto: false, bindEscape: true, onModalChange });
+    initPWA({ showToast, onModalChange });
+  </script>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => window.FolkPortfolioView.init({ refCode: 'M66CAD38' }));
+  </script>
 </body>
 </html>

@@ -9007,6 +9007,17 @@ function bindEvents() {
         showToast('Stop Loss harus berupa angka lebih dari 0');
         return;
       }
+      // SL tidak boleh melewati target terjauh; sinyal baru harus di sisi rugi dari Entry.
+      // Saat edit, SL boleh melewati Entry (trailing stop).
+      if (Number.isFinite(sl)) {
+        const targets = [tp, tp2, tp3].filter(Number.isFinite);
+        const farTp = isLong ? Math.max(...targets) : Math.min(...targets);
+        const limit = editId ? farTp : entry;
+        if (isLong ? sl >= limit : sl <= limit) {
+          showToast(`Stop Loss harus ${isLong ? 'di bawah' : 'di atas'} ${editId ? 'target terjauh' : 'Entry'}`);
+          return;
+        }
+      }
 
       const tempItem = { Ticker: rawTicker, Market: market };
       const yahooSymbol = resolveYahooSymbol(tempItem, CONFIG.DEFAULT_SUFFIX);

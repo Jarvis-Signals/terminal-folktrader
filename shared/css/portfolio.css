@@ -1,4 +1,4 @@
-/* ===== Folk Trader Terminal — Portfolio Tracker & Growin Share Modal ===== */
+/* ===== Folk Trader Terminal — Portfolio Tracker & Share Modal ===== */
 .tf-pf-card {
   background: var(--bg-card);
   border: 1px solid var(--border);
@@ -292,7 +292,7 @@ html[data-theme="light"] .tf-modal-backdrop { background: rgba(15, 23, 42, 0.45)
 .tf-btn-primary:hover { background: var(--primary-btn-hover, var(--primary)); }
 .tf-btn-primary.is-sell { background: var(--danger, #f04444); }
 
-/* ===== Growin Share Portfolio Modal ===== */
+/* ===== Share Portfolio Modal ===== */
 .ant-modal-mask {
   position: fixed;
   inset: 0;

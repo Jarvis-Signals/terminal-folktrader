@@ -1,12 +1,12 @@
 /**
  * Folk Trader Terminal — Portfolio Modals
  * - Record Transaction Modal (BUY / SELL)
- * - Growin-style Share Portfolio Modal (720x720 Canvas + 6-Theme Carousel)
+ * - Share Portfolio Modal (720x720 Canvas + 6-Theme Carousel)
  *
  * Compatible with window.FolkPortfolioUI API used by shared/js/portfolio-view.js
  */
 (function () {
-  if (window.FolkPortfolioUI && window.FolkPortfolioUI.__growinV2) return;
+  if (window.FolkPortfolioUI && window.FolkPortfolioUI.__shareCardV2) return;
 
   const fmt = (n) => Math.round(Number(n) || 0).toLocaleString('en-US');
   const fmtIDR = (n) => 'Rp ' + Math.round(Number(n) || 0).toLocaleString('id-ID');
@@ -258,7 +258,7 @@
     ctx.fill();
     ctx.fillStyle = textMain;
     ctx.font = '700 22px Inter, sans-serif';
-    ctx.fillText('growin.id', 74, 79);
+    ctx.fillText('Folk Trader', 74, 79);
 
     // Stock Info
     ctx.fillStyle = textMain;
@@ -267,7 +267,7 @@
 
     ctx.fillStyle = textSub;
     ctx.font = '500 24px Inter, sans-serif';
-    ctx.fillText(sector, 48, 238);
+    ctx.fillText(r.name || sector, 48, 238, 624);
 
     // Unrealized P&L
     ctx.fillStyle = textSub;
@@ -306,7 +306,7 @@
     ctx.fillStyle = textSub;
     ctx.font = '500 18px Inter, sans-serif';
     ctx.fillText(
-      r.refCode ? `Shared from Growin.id · Ref: ${r.refCode}` : 'Shared from Growin.id Portfolio',
+      'Shared from Folk Trader Portfolio',
       48,
       678
     );
@@ -478,7 +478,7 @@
   }
 
   window.FolkPortfolioUI = {
-    __growinV2: true,
+    __shareCardV2: true,
     openTxModal({ type = 'BUY', ticker = '', price = '', lots = 1, sector = 'Other', onSubmit }) {
       init();
       currentTxCallback = onSubmit;

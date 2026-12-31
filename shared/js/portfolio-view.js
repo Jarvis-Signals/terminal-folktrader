@@ -189,8 +189,10 @@
       state.positions.map(async (p) => {
         try {
           const q = await state.fetchQuote(`${p.ticker}.JK`);
-          if (q?.price > 0) p.lastPrice = q.price;
-          else failed.push(p.ticker);
+          if (q?.price > 0) {
+            p.lastPrice = q.price;
+            p.name = q.shortName || p.name;
+          } else failed.push(p.ticker);
         } catch {
           failed.push(p.ticker);
         }
@@ -397,12 +399,14 @@
         const p = rows.find((x) => x.ticker === b.dataset.share);
         window.FolkPortfolioUI.openShareModal({
           ticker: p.ticker,
+          name: p.name,
+          sector: p.sector,
+          viewMode: state.viewMode,
           avgPrice: p.avgPrice,
           lastPrice: p.lastPrice,
           lots: p.lots,
           pnlPct: p.unrealizedPct,
-          theme: "terminal",
-          refCode: state.refCode
+          theme: "bull-metal"
         });
       };
     });
