@@ -136,26 +136,24 @@ export async function fetchYahooQuote(symbol, startTimestampSec = null) {
   if (Number.isFinite(startTimestampSec) && startTimestampSec > 0 && startTimestampSec < nowSec) {
     const ageDays = (nowSec - startTimestampSec) / 86400;
     const interval = ageDays <= 7 ? '15m' : '1d';
+    // Quote harian diminta bersamaan dengan candle riwayat (dulu berurutan)
+    const dailyRequest = fetchYahooChart(symbol, { range: '1d', interval: '5m' }).catch(() => null);
     const data = await fetchYahooChart(symbol, {
       interval,
       period1: Math.max(0, startTimestampSec - 3600),
       period2: nowSec + 300
     });
     if (data.quote?.dailyPrevCloseSource !== '1d_chart') {
-      try {
-        const daily = await fetchYahooChart(symbol, { range: '1d', interval: '5m' });
-        if (daily.quote && Number.isFinite(daily.quote.price)) {
-          const usePrimaryCandles = Array.isArray(data.quote?.rawCandles) && data.quote.rawCandles.length > 0;
-          return {
-            ...daily.quote,
-            rawCandles: usePrimaryCandles ? data.quote.rawCandles : daily.quote.rawCandles,
-            rawCandlesInterval: usePrimaryCandles ? data.quote.rawCandlesInterval : daily.quote.rawCandlesInterval,
-            rawCandlesIsIntraday: usePrimaryCandles ? data.quote.rawCandlesIsIntraday : daily.quote.rawCandlesIsIntraday,
-            splits: usePrimaryCandles ? data.quote.splits : daily.quote.splits
-          };
-        }
-      } catch {
-        // Gunakan data awal bila fallback harian gagal
+      const daily = await dailyRequest;
+      if (daily?.quote && Number.isFinite(daily.quote.price)) {
+        const usePrimaryCandles = Array.isArray(data.quote?.rawCandles) && data.quote.rawCandles.length > 0;
+        return {
+          ...daily.quote,
+          rawCandles: usePrimaryCandles ? data.quote.rawCandles : daily.quote.rawCandles,
+          rawCandlesInterval: usePrimaryCandles ? data.quote.rawCandlesInterval : daily.quote.rawCandlesInterval,
+          rawCandlesIsIntraday: usePrimaryCandles ? data.quote.rawCandlesIsIntraday : daily.quote.rawCandlesIsIntraday,
+          splits: usePrimaryCandles ? data.quote.splits : daily.quote.splits
+        };
       }
     }
     return data.quote;

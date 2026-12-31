@@ -3196,6 +3196,7 @@ function unlockAdminGateAndStart() {
   startAdminAutoRefresh();
   if (!adminDataLoadedForSession) {
     adminDataLoadedForSession = true;
+    renderFromCache();
     void refreshData({ notifyArchived: true });
   }
 }
@@ -7792,6 +7793,32 @@ async function refineClosedHitTimes() {
   }
 }
 
+// Quote tanpa previousClose harian resmi tidak menimpa quote yang sudah terverifikasi
+function applyQuote(sym, nextQuote) {
+  const prevQuote = state.quotes[sym] || null;
+  if (!isVerifiedDailyQuote(nextQuote) && isVerifiedDailyQuote(prevQuote)) {
+    const useNextCandles = Array.isArray(nextQuote.rawCandles) && nextQuote.rawCandles.length > 0;
+    state.quotes[sym] = {
+      ...prevQuote,
+      rawCandles: useNextCandles ? nextQuote.rawCandles : prevQuote.rawCandles || [],
+      rawCandlesInterval: useNextCandles ? nextQuote.rawCandlesInterval : prevQuote.rawCandlesInterval,
+      rawCandlesIsIntraday: useNextCandles ? nextQuote.rawCandlesIsIntraday : prevQuote.rawCandlesIsIntraday,
+      splits: useNextCandles ? nextQuote.splits : prevQuote.splits
+    };
+  } else {
+    state.quotes[sym] = nextQuote;
+  }
+}
+
+// Tampilkan data tersimpan seketika; refreshData memperbaruinya di latar belakang
+function renderFromCache() {
+  const rows = readJSON(STORAGE_KEYS.sheetCache, null);
+  if (!Array.isArray(rows) || rows.length === 0) return;
+  rebuildSignalsFromBase(rows);
+  renderIdeas();
+  dom.statusText.textContent = 'Memperbarui harga…';
+}
+
 async function refreshData({ notifyArchived = true, notifySheetError = false, forceFetch = false } = {}) {
   if (state.loading || isAdminGateLocked()) return;
   state.loading = true;
@@ -7853,33 +7880,28 @@ async function refreshData({ notifyArchived = true, notifySheetError = false, fo
     }
 
     const entries = [...symbolMap.entries()];
+    // Kartu tampil dulu; harga mengisi per simbol tanpa menunggu yang paling lambat
+    renderIdeas();
+    let paintTimer = null;
     const results = await Promise.allSettled(
       entries.map(async ([symbol, startSec]) => {
         const quote = await fetchYahooQuote(symbol, startSec);
+        if (quote) {
+          applyQuote(symbol, quote);
+          paintTimer ??= setTimeout(() => {
+            paintTimer = null;
+            renderIdeas();
+          }, 250);
+        }
         return { symbol, quote };
       })
     );
+    clearTimeout(paintTimer);
 
     let okCount = 0;
     let failCount = 0;
     for (const res of results) {
       if (res.status === 'fulfilled' && res.value?.quote) {
-        const sym = res.value.symbol;
-        const nextQuote = res.value.quote;
-        const prevQuote = state.quotes[sym] || null;
-
-        if (!isVerifiedDailyQuote(nextQuote) && isVerifiedDailyQuote(prevQuote)) {
-          const useNextCandles = Array.isArray(nextQuote.rawCandles) && nextQuote.rawCandles.length > 0;
-          state.quotes[sym] = {
-            ...prevQuote,
-            rawCandles: useNextCandles ? nextQuote.rawCandles : prevQuote.rawCandles || [],
-            rawCandlesInterval: useNextCandles ? nextQuote.rawCandlesInterval : prevQuote.rawCandlesInterval,
-            rawCandlesIsIntraday: useNextCandles ? nextQuote.rawCandlesIsIntraday : prevQuote.rawCandlesIsIntraday,
-            splits: useNextCandles ? nextQuote.splits : prevQuote.splits
-          };
-        } else {
-          state.quotes[sym] = nextQuote;
-        }
         okCount++;
       } else {
         failCount++;
