@@ -36,6 +36,7 @@
       state.positions = [];
       state.txHistory = [];
     }
+    applySectors();
   }
 
   function saveLocalData() {
@@ -44,12 +45,13 @@
   }
 
   function applyLocalTransaction(payload) {
-    const { ticker, type, lots, price, feePct = 0.15, sector = "", note = "" } = payload;
+    const { ticker, type, lots, price, feePct = 0.15, sector: pickedSector = "", note = "" } = payload;
     const cleanTicker = ticker.trim().toUpperCase();
     const gross = lots * LOT_SIZE * price;
     const fee = gross * (feePct / 100);
     let realizedPnL = 0;
 
+    const sector = state.stockInfo?.sectorOf(cleanTicker) || pickedSector;
     const idx = state.positions.findIndex((p) => p.ticker === cleanTicker);
 
     // Posisi yang sudah tersimpan tetap bisa dijual walau tickernya tidak valid
@@ -168,6 +170,20 @@
     state.priceStatus = "";
     saveLocalData();
     render();
+  }
+
+  // Sektor emiten yang terdaftar selalu mengikuti data proyek
+  function applySectors() {
+    state.positions.forEach((p) => { p.sector = state.stockInfo?.sectorOf(p.ticker) || p.sector; });
+  }
+
+  // Inisial tampil bila logo gagal dimuat
+  function logoBadge(ticker) {
+    const code = String(ticker).slice(0, 4).toUpperCase();
+    const img = /^[A-Z]{4}$/.test(code)
+      ? `<img src="https://assets.stockbit.com/logos/companies/${code}.png" alt="" loading="lazy" onerror="this.remove()">`
+      : "";
+    return `<div class="tf-ticker-badge">${esc(String(ticker).slice(0, 2))}${img}</div>`;
   }
 
   function enrichPositions() {
@@ -290,7 +306,7 @@
                     <tr>
                       <td data-label="">
                         <div class="tf-ticker-cell">
-                          <div class="tf-ticker-badge">${esc(r.ticker.slice(0, 2))}</div>
+                          ${logoBadge(r.ticker)}
                           <div><strong>${esc(r.ticker)}</strong><span class="tf-sub">${esc(r.sector || "IDX")}</span></div>
                         </div>
                       </td>
@@ -401,6 +417,7 @@
           ticker: p.ticker,
           name: p.name,
           sector: p.sector,
+          logoUrl: state.stockInfo?.logoProxyUrl(p.ticker.slice(0, 4)),
           viewMode: state.viewMode,
           avgPrice: p.avgPrice,
           lastPrice: p.lastPrice,
@@ -420,6 +437,11 @@
       refreshLivePrices();
     },
     refresh: refreshLivePrices,
+    setStockInfo(stockInfo) {
+      state.stockInfo = stockInfo;
+      applySectors();
+      render();
+    },
     setQuoteSource(fetchQuote) {
       state.fetchQuote = fetchQuote;
       refreshLivePrices();

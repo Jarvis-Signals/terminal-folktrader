@@ -148,8 +148,21 @@
   <script src="./js/portfolio-view.js" defer></script>
   <script type="module">
     // Module berjalan sesudah script defer di atas
-    import { fetchYahooQuote } from './js/api.js';
+    import { fetchYahooQuote, buildStockbitLogoProxyUrl } from './js/api.js';
     window.FolkPortfolioView.setQuoteSource(fetchYahooQuote);
+
+    // Sektor otomatis mengikuti ticker yang diketik
+    import { IDX_STOCK_META_MAP } from './js/idx-universe.js';
+    const sectorOf = (ticker) => IDX_STOCK_META_MAP.get(String(ticker).trim().toUpperCase().slice(0, 4))?.sector || '';
+    window.FolkPortfolioView.setStockInfo({ sectorOf, logoProxyUrl: buildStockbitLogoProxyUrl });
+    document.addEventListener('input', (event) => {
+      if (event.target.id !== 'tfTicker') return;
+      const select = document.getElementById('tfSector');
+      const sector = sectorOf(event.target.value);
+      if (sector) select.value = sector;
+      else if (select.disabled) select.value = 'Other';
+      select.disabled = Boolean(sector);
+    });
 
     // Footer: versi, Disclaimer, Panduan, Cek Update
     import { CONFIG } from './js/config.js';

@@ -65,13 +65,16 @@
                   <label for="tfSector">Sector</label>
                   <select id="tfSector">
                     <option value="Other">Pilih sektor</option>
-                    <option value="Energy">Energy</option>
-                    <option value="Financials">Financials</option>
-                    <option value="Basic Materials">Basic Materials</option>
+                    <option value="Keuangan">Keuangan</option>
+                    <option value="Energi">Energi</option>
+                    <option value="Barang Baku">Barang Baku</option>
+                    <option value="Industri">Industri</option>
                     <option value="Consumer">Consumer</option>
-                    <option value="Infrastructure">Infrastructure</option>
-                    <option value="Tech">Tech</option>
-                    <option value="Other">Other</option>
+                    <option value="Kesehatan">Kesehatan</option>
+                    <option value="Properti">Properti</option>
+                    <option value="Teknologi">Teknologi</option>
+                    <option value="Infrastruktur">Infrastruktur</option>
+                    <option value="Other">Lainnya</option>
                   </select>
                 </div>
               </div>
@@ -259,6 +262,17 @@
     ctx.fillStyle = textMain;
     ctx.font = '700 22px Inter, sans-serif';
     ctx.fillText('Folk Trader', 74, 79);
+    if (r.logoImg) {
+      ctx.save();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(w - 104, 104, 56, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.clip();
+      ctx.drawImage(r.logoImg, w - 148, 60, 88, 88);
+      ctx.restore();
+      ctx.fillStyle = textMain;
+    }
 
     // Stock Info
     ctx.fillStyle = textMain;
@@ -491,6 +505,8 @@
       fPrice.value = price || '';
       fLots.value = lots || 1;
       fSector.value = sector || 'Other';
+      fSector.disabled = false;
+      fTicker.dispatchEvent(new Event('input', { bubbles: true }));
       fNote.value = '';
       if (typeof window.FolkPortfolioUI.__setTxType === 'function') {
         window.FolkPortfolioUI.__setTxType(type);
@@ -507,6 +523,17 @@
       renderThemeCarousel();
       updateSharePreview();
       document.getElementById('shareModal').classList.add('open');
+      // Logo menyusul; kartu tetap bisa dipakai bila logo gagal dimuat
+      if (data.logoUrl) {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => {
+          if (currentShareData !== data) return;
+          data.logoImg = img;
+          updateSharePreview();
+        };
+        img.src = data.logoUrl;
+      }
     }
   };
 

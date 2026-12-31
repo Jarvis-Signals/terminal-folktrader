@@ -479,3 +479,7 @@ html[data-theme="light"] .tf-modal-backdrop { background: rgba(15, 23, 42, 0.45)
 @media (max-width: 900px) {
   .tf-pf-table.tf-pf-table--cards tr:hover td { background: transparent; }
 }
+
+/* Logo emiten menutupi inisial */
+.tf-ticker-badge { position: relative; overflow: hidden; flex-shrink: 0; }
+.tf-ticker-badge img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #fff; }
