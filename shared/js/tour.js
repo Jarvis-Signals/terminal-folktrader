@@ -27,7 +27,7 @@ const ICONS = {
   compass: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon></svg>'
 };
 
-const VALID_PAGES = new Set(['index', 'mappingidea', 'screener', 'kalkulator']);
+const VALID_PAGES = new Set(['index', 'mappingidea', 'screener', 'kalkulator', 'portfolio']);
 
 const state = {
   mode: 'user',
@@ -272,6 +272,15 @@ function getAllSteps(page, mode) {
     return steps;
   }
 
+  if (page === 'portfolio') {
+    return [
+      { selector: '.calc-hero', title: 'Portfolio Tracker', desc: 'Data portofolio tersimpan hanya di perangkat ini.' },
+      { selector: '.tf-pf-tabs', title: '4 Tampilan', desc: 'Posisi saham, performa, riwayat Gain/Loss (termasuk tombol hapus), dan sektor.' },
+      { selector: '#tfBtnAddPos', title: 'Tambah Transaksi', desc: 'Catat transaksi beli atau jual. Average dan untung rugi dihitung otomatis.' },
+      { selector: '.calc-header-back', title: 'Kembali ke Beranda', desc: 'Kembali ke daftar Daily Trading Ideas.' }
+    ];
+  }
+
   if (page === 'kalkulator') {
     return [
       {
@@ -412,6 +421,20 @@ function getWelcomeContent(page, mode) {
         { icon: ICONS.sliders, title: 'Universe & Timeframe Snapshot', desc: 'Pindah cepat antar LQ45, IDX80, Custom serta timeframe 15m hingga 1W.' },
         { icon: ICONS.chart, title: 'Chart Multi-Pane & Indikator', desc: 'Overlay EMA/SMA/Pivot serta panel Stoch (default), RSI, Fisher, atau MACD.' },
         { icon: ICONS.search, title: 'Filter Sinyal, Rating & CSV', desc: 'Saring Volume Spike, Breakout, Golden Cross, atau ekspor hasil ke CSV.' }
+      ]
+    };
+  }
+
+  if (page === 'portfolio') {
+    return {
+      eyebrow: 'Panduan Portfolio',
+      title: 'Jelajahi Portfolio Tracker',
+      subtitle: 'Folk Trader',
+      lead: 'Tur singkat untuk mencatat transaksi dan membaca performa portofolio.',
+      metaName: 'Portfolio Tracker',
+      features: [
+        { icon: ICONS.sliders, title: 'Catat Beli & Jual', desc: 'Posisi dan harga rata-rata dihitung otomatis.' },
+        { icon: ICONS.trending, title: 'Untung Rugi', desc: 'Unrealized dan Realized P&L per saham.' }
       ]
     };
   }

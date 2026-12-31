@@ -1,7 +1,7 @@
 // Build: dist/<target> = shared/ + apps/<target>/
 // Pakai: node build.mjs [user|admin]   (tanpa argumen = keduanya)
 import { cpSync, rmSync, readdirSync, existsSync } from 'node:fs';
-import { join, relative, dirname } from 'node:path';
+import { join, relative, dirname, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
@@ -29,7 +29,9 @@ for (const target of targets) {
   if (clash.length) throw new Error(`Duplikat di shared/ dan apps/${target}/: ${clash.join(', ')}`);
 
   rmSync(out, { recursive: true, force: true });
-  cpSync(shared, out, { recursive: true });
+  // Portfolio khusus user: file portfolio* tidak ikut ke build admin
+  const filter = (src) => target !== 'admin' || !basename(src).startsWith('portfolio');
+  cpSync(shared, out, { recursive: true, filter });
   cpSync(app, out, { recursive: true });
   console.log(`OK  dist/${target}  (${listFiles(out).length} file)`);
 }
