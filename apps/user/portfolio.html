@@ -11,10 +11,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./css/styles.css" />
+  <link rel="stylesheet" href="./css/calculator.css" />
   <link rel="stylesheet" href="./css/portfolio.css" />
   <script>
     (function () {
-      var pref = 'dark';
+      var pref = 'system';
       try {
         var saved = localStorage.getItem('dti_theme');
         if (saved === 'light' || saved === 'dark' || saved === 'system') pref = saved;
@@ -29,37 +30,44 @@
       root.setAttribute('data-theme-mode', pref);
     })();
   </script>
-  <style>
-    .widget-header { flex-wrap: wrap; gap: 8px; }
-    .widget-header nav { max-width: 100%; overflow-x: auto; }
-    .calc-hero { padding: 16px 16px 0; margin-bottom: 12px; }
-  </style>
   <link rel="stylesheet" href="./css/tour.css" />
 </head>
 <body>
   <div class="widget">
     <header class="widget-header">
-      <div class="header-brand">
-        <div class="brand-logo" aria-hidden="true">FT</div>
-        <h1 class="header-title">Portfolio Tracker</h1>
-      </div>
-
-      <nav class="header-nav" aria-label="Navigasi Utama" style="display:flex;align-items:center;gap:12px;font-size:13px;font-weight:600;">
-        <a href="./index.html" style="color:var(--text-muted);text-decoration:none;">Terminal</a>
-        <a href="./screener.html" style="color:var(--text-muted);text-decoration:none;">Screener</a>
-        <a href="./mappingidea.html" style="color:var(--text-muted);text-decoration:none;">Mapping Idea</a>
-        <a href="./kalkulator.html" style="color:var(--text-muted);text-decoration:none;">Kalkulator</a>
-        <a href="./portfolio.html" aria-current="page" style="color:var(--primary);text-decoration:none;">Portfolio</a>
-      </nav>
-
-      <div class="header-actions">
-        <button id="themeBtn" type="button" class="icon-btn" title="Ganti Tema" aria-label="Ganti Tema">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+        <a href="./" class="calc-header-back" title="Kembali ke Daily Trading Ideas" aria-label="Kembali ke Daily Trading Ideas">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m15 18-6-6 6-6" />
           </svg>
-        </button>
-      </div>
-    </header>
+          <span>Sinyal</span>
+        </a>
+        <div class="header-logo-wrap">
+          <img src="./assets/logo.png" alt="Logo Folk Trader" class="brand-logo" width="30" height="30" />
+        </div>
+        <span class="header-title">Daily Trading Ideas</span>
+        <div class="header-actions">
+          <a id="screenerLinkBtn" href="./screener" class="icon-btn icon-btn--calc" title="Stock Screener Teknikal IDX" aria-label="Buka Stock Screener Teknikal IDX">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 3v18h18" />
+              <path d="m7 14 4-4 3 3 5-6" />
+            </svg>
+            <span class="calc-link-label">Screener</span>
+          </a>
+          <a id="mappingIdeaLinkBtn" href="./mappingidea" class="icon-btn icon-btn--calc" title="Mapping Idea" aria-label="Mapping Idea"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M2 12h20M12 2a15.3 15.3 0 0 1 0 20 15.3 15.3 0 0 1 0-20z" /></svg><span class="calc-link-label">Mapping Idea</span></a>
+          <a id="calcLinkBtn" href="./kalkulator" class="icon-btn icon-btn--calc" title="Kalkulator" aria-label="Kalkulator"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="16" height="20" x="4" y="2" rx="2" /><path d="M8 6h8M16 14v4M8 10h.01M12 10h.01M16 10h.01M8 14h.01M12 14h.01M8 18h.01M12 18h.01" /></svg><span class="calc-link-label">Kalkulator</span></a>
+          <button id="disclaimerBtn" type="button" class="icon-btn warning" title="Disclaimer" aria-label="Disclaimer">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
+              <path d="M13 14h-2V9h2m0 9h-2v-2h2M1 21h22L12 2z" />
+            </svg>
+          </button>
+          <button id="themeBtn" type="button" class="icon-btn" data-theme-mode="system" title="Tema: Ikuti Perangkat — klik untuk Terang" aria-label="Tema: Ikuti Perangkat, klik untuk ganti ke Terang">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="2" y="3" width="20" height="14" rx="2"></rect>
+              <path d="M8 21h8M12 17v4"></path>
+            </svg>
+          </button>
+        </div>
+      </header>
 
       <div id="updateBanner" class="update-banner" role="status" aria-live="polite" hidden>
         <span id="updateBannerText">Versi baru aplikasi tersedia.</span>
@@ -110,7 +118,7 @@
       const root = document.documentElement;
       const meta = document.getElementById('themeColorMeta');
       const media = window.matchMedia('(prefers-color-scheme: light)');
-      const modes = ['dark', 'light', 'system'];
+      const modes = ['system', 'light', 'dark'];
       const icons = {
         system: '<rect x="2" y="3" width="20" height="14" rx="2"></rect><path d="M8 21h8M12 17v4"></path>',
         light: '<circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>',
@@ -124,14 +132,14 @@
         btn.title = 'Tema: ' + mode;
         btn.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + icons[mode] + '</svg>';
       }
-      apply(root.getAttribute('data-theme-mode') || 'dark');
+      apply(root.getAttribute('data-theme-mode') || 'system');
       btn.addEventListener('click', () => {
-        const cur = root.getAttribute('data-theme-mode') || 'dark';
+        const cur = root.getAttribute('data-theme-mode') || 'system';
         const next = modes[(modes.indexOf(cur) + 1) % modes.length];
         try { localStorage.setItem('dti_theme', next); } catch (e) {}
         apply(next);
       });
-      media.addEventListener('change', () => apply(root.getAttribute('data-theme-mode') || 'dark'));
+      media.addEventListener('change', () => apply(root.getAttribute('data-theme-mode') || 'system'));
     })();
   </script>
 
