@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dti-shell-v1.5.6-r23';
+const CACHE_NAME = 'dti-shell-v1.5.6-r24';
 
 const CORE_ASSETS = [
   './',
@@ -203,9 +203,14 @@ self.addEventListener('fetch', (event) => {
     const isPortfolioPage =
       normalizedPath.endsWith('/portfolio') ||
       normalizedPath.endsWith('/portfolio.html');
+    const isSummaryPage =
+      normalizedPath.endsWith('/summary') ||
+      normalizedPath.endsWith('/summary.html');
     const fallback = isPortfolioPage
       ? './portfolio'
-      : isCalcPage
+      : isSummaryPage
+        ? './summary'
+        : isCalcPage
       ? './kalkulator'
       : isMappingPage
         ? './mappingidea'

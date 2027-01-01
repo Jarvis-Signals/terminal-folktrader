@@ -3,7 +3,11 @@
  * Menampilkan Earnings Trends (EPS & Revenue vs Earnings), Analyst Insights
  * (Price Targets & Recommendations), dan Statistics (Valuation & Financial Highlights).
  */
+import { CONFIG } from './config.js';
 import { fetchYahooSummary, buildStockbitLogoProxyUrl } from './api.js';
+import { initDisclaimer, isDisclaimerOpen } from './disclaimer.js';
+import { initTour } from './tour.js';
+import { initPWA } from './pwa.js';
 import { escapeHtml } from './utils.js';
 
 const THEME_KEY = 'dti_theme';
@@ -19,34 +23,139 @@ const state = {
   revMode: 'quarterly'   // 'annual' | 'quarterly'
 };
 
+/* ---------------- Toast, Version & Modal Sync ---------------- */
+let toastTimer = null;
+
+function showToast(message, durationMs = 2900) {
+  const toastEl = $('toast');
+  if (!toastEl) return;
+  toastEl.textContent = String(message || '');
+  toastEl.classList.add('show');
+  if (toastTimer) clearTimeout(toastTimer);
+  const delayMs = Number.isFinite(Number(durationMs)) && Number(durationMs) > 0
+    ? Number(durationMs)
+    : 2900;
+  toastTimer = setTimeout(() => {
+    $('toast')?.classList.remove('show');
+  }, delayMs);
+}
+
+function syncModalOpenClass() {
+  const anyOpen = Boolean(
+    isDisclaimerOpen() ||
+    document.querySelector('.modal-backdrop.open')
+  );
+  document.body.classList.toggle('modal-open', anyOpen);
+}
+
+function applyAppVersion() {
+  const label = `v${String(CONFIG.APP_VERSION || '1.5.6').replace(/^v/i, '')}`;
+  document.querySelectorAll('[data-app-version]').forEach((el) => {
+    el.textContent = label;
+  });
+}
+
 /* ---------------- Theme Management ---------------- */
-function applyTheme(pref) {
-  const valid = pref === 'light' || pref === 'dark' || pref === 'system' ? pref : 'system';
-  const prefersLight = window.matchMedia?.('(prefers-color-scheme: light)').matches;
-  const resolved = valid === 'system' ? (prefersLight ? 'light' : 'dark') : valid;
+const THEME_ICONS = {
+  system: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"></rect><path d="M8 21h8M12 17v4"></path></svg>',
+  light: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path></svg>',
+  dark: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>'
+};
+const THEME_MODES = ['system', 'light', 'dark'];
+let themeListenersBound = false;
+
+function normalizeThemeMode(raw) {
+  return raw === 'light' || raw === 'dark' || raw === 'system' ? raw : 'system';
+}
+
+function getSystemTheme() {
+  try {
+    return window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+  } catch {
+    return 'dark';
+  }
+}
+
+function getSavedThemeMode() {
+  try {
+    return normalizeThemeMode(localStorage.getItem(THEME_KEY));
+  } catch {
+    return 'system';
+  }
+}
+
+function syncThemeButtonUI(mode, resolved) {
+  const btn = $('themeBtn');
+  if (!btn) return;
+  btn.setAttribute('data-theme-mode', mode);
+  btn.innerHTML = THEME_ICONS[mode] || THEME_ICONS.system;
+  const resolvedLabel = resolved === 'light' ? 'Terang' : 'Gelap';
+  const meta = {
+    system: {
+      title: `Tema: Ikuti Perangkat (${resolvedLabel}) — klik untuk Terang`,
+      aria: `Tema: Ikuti Perangkat (${resolvedLabel}), klik untuk ganti ke Terang`
+    },
+    light: {
+      title: 'Tema: Terang — klik untuk Gelap',
+      aria: 'Tema: Terang, klik untuk ganti ke Gelap'
+    },
+    dark: {
+      title: 'Tema: Gelap — klik untuk Ikuti Perangkat',
+      aria: 'Tema: Gelap, klik untuk ganti ke Ikuti Perangkat'
+    }
+  }[mode];
+  btn.setAttribute('title', meta.title);
+  btn.setAttribute('aria-label', meta.aria);
+}
+
+function applyTheme(theme, { persist = true, notify = false } = {}) {
+  const mode = normalizeThemeMode(theme);
+  const resolved = mode === 'system' ? getSystemTheme() : mode;
   document.documentElement.setAttribute('data-theme', resolved);
-  document.documentElement.setAttribute('data-theme-mode', valid);
+  document.documentElement.setAttribute('data-theme-mode', mode);
   const meta = $('themeColorMeta');
   if (meta) meta.setAttribute('content', resolved === 'light' ? '#ffffff' : '#12151b');
-  const btn = $('themeBtn');
-  if (btn) {
-    btn.dataset.themeMode = valid;
-    btn.title = `Tema: ${valid} — klik untuk ganti`;
+  document.querySelector('meta[name="color-scheme"]')?.setAttribute('content', resolved);
+  if (persist) {
+    try { localStorage.setItem(THEME_KEY, mode); } catch {}
+  }
+  syncThemeButtonUI(mode, resolved);
+  if (notify) {
+    const label = mode === 'system'
+      ? `Tema: Ikuti perangkat (${resolved === 'light' ? 'Terang' : 'Gelap'})`
+      : `Tema: ${mode === 'light' ? 'Terang' : 'Gelap'}`;
+    showToast(label, 1800);
   }
 }
 
 function initTheme() {
-  let saved = 'system';
-  try {
-    const v = localStorage.getItem(THEME_KEY);
-    if (v === 'light' || v === 'dark' || v === 'system') saved = v;
-  } catch {}
-  applyTheme(saved);
+  applyTheme(getSavedThemeMode(), { persist: false, notify: false });
+  if (themeListenersBound) return;
+  themeListenersBound = true;
   $('themeBtn')?.addEventListener('click', () => {
-    const cur = document.documentElement.getAttribute('data-theme-mode') || 'system';
-    const next = cur === 'system' ? 'light' : cur === 'light' ? 'dark' : 'system';
-    try { localStorage.setItem(THEME_KEY, next); } catch {}
-    applyTheme(next);
+    const cur = getSavedThemeMode();
+    const next = THEME_MODES[(THEME_MODES.indexOf(cur) + 1) % THEME_MODES.length];
+    applyTheme(next, { persist: true, notify: true });
+  });
+  try {
+    if (window.matchMedia) {
+      const mq = window.matchMedia('(prefers-color-scheme: light)');
+      const onSystemChange = () => {
+        if (getSavedThemeMode() === 'system') {
+          applyTheme('system', { persist: false, notify: false });
+        }
+      };
+      if (typeof mq.addEventListener === 'function') {
+        mq.addEventListener('change', onSystemChange);
+      } else if (typeof mq.addListener === 'function') {
+        mq.addListener(onSystemChange);
+      }
+    }
+  } catch {}
+  window.addEventListener('storage', (e) => {
+    if (e.key === THEME_KEY || e.key === null) {
+      applyTheme(getSavedThemeMode(), { persist: false, notify: false });
+    }
   });
 }
 
@@ -420,10 +529,13 @@ function renderTargetsCard(data) {
 
   const avgPct = pctOf(avg);
   const curPct = Number.isFinite(cur) ? pctOf(cur) : avgPct;
+  const clampBadge = (p) => Math.max(16, Math.min(84, p));
+  const avgBadgePct = clampBadge(avgPct);
+  const curBadgePct = clampBadge(curPct);
 
   wrap.innerHTML = `
     <div class="sm-target-wrap">
-      <div class="sm-target-badge sm-target-badge--avg" style="left:${avgPct.toFixed(1)}%;">
+      <div class="sm-target-badge sm-target-badge--avg" style="left:${avgBadgePct.toFixed(1)}%;">
         ${fmtPriceByCurrency(avg, currency)}
         <small>Average</small>
       </div>
@@ -436,7 +548,7 @@ function renderTargetsCard(data) {
         <span class="sm-target-end sm-target-end--high">${fmtPriceByCurrency(high, currency)}<small>High</small></span>
       </div>
       ${Number.isFinite(cur) ? `
-      <div class="sm-target-badge sm-target-badge--cur" style="left:${curPct.toFixed(1)}%;">
+      <div class="sm-target-badge sm-target-badge--cur" style="left:${curBadgePct.toFixed(1)}%;">
         ${fmtPriceByCurrency(cur, currency)}
         <small>Current</small>
       </div>` : ''}
@@ -589,6 +701,13 @@ async function loadSummary(rawInput) {
 
 function init() {
   initTheme();
+  applyAppVersion();
+  const pageMode = document.body.dataset.appMode === 'admin' || document.body.classList.contains('role-admin')
+    ? 'admin'
+    : 'user';
+  initDisclaimer({ onModalChange: syncModalOpenClass, bindEscape: true });
+  initTour({ mode: pageMode, page: 'summary', auto: false, bindEscape: true, onModalChange: syncModalOpenClass });
+  initPWA({ showToast, onModalChange: syncModalOpenClass, onRefresh: () => loadSummary(state.symbol) });
 
   const chipsWrap = $('smChips');
   if (chipsWrap) {

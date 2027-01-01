@@ -4,7 +4,7 @@
  * - Halaman utama (`index`): muncul otomatis 1x setelah modal Disclaimer tertutup
  *   (dan admin gate terbuka). Menyimpan preferensi di localStorage (dti_tour_done_v1)
  *   + sessionStorage untuk skip sesi.
- * - Sub-halaman (`mappingidea`, `screener`, `kalkulator`): mode manual saja
+ * - Sub-halaman (`mappingidea`, `screener`, `kalkulator`, `portfolio`, `summary`): mode manual saja
  *   (tanpa auto-popup & tidak menulis status auto-tour halaman utama).
  * - Dapat dibuka kapan saja melalui tombol footer "Panduan" ([data-open-tour]).
  */
@@ -27,7 +27,7 @@ const ICONS = {
   compass: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon></svg>'
 };
 
-const VALID_PAGES = new Set(['index', 'mappingidea', 'screener', 'kalkulator', 'portfolio']);
+const VALID_PAGES = new Set(['index', 'mappingidea', 'screener', 'kalkulator', 'portfolio', 'summary']);
 
 const state = {
   mode: 'user',
@@ -336,6 +336,56 @@ function getPageSteps(page, mode) {
     return steps;
   }
 
+  if (page === 'summary') {
+    return [
+      {
+        selector: '.sm-search-bar',
+        title: 'Cari Emiten & Chip Cepat',
+        desc: 'Ketik ticker saham (mis. BBCA, BBRI, AAPL) atau pilih emiten populer untuk memuat ringkasan fundamental.'
+      },
+      {
+        selector: '.sm-hero',
+        title: 'Harga & Profil Emiten',
+        desc: 'Lihat harga terbaru, perubahan harian, rentang 52 minggu, sektor, industri, dan bursa emiten.'
+      },
+      {
+        selector: '#smEpsCard',
+        title: 'Earnings Per Share (EPS)',
+        desc: 'Bandingkan EPS aktual vs estimasi per kuartal. Beralih antara mode GAAP dan Normalized.'
+      },
+      {
+        selector: '#smRevCard',
+        title: 'Revenue vs. Earnings',
+        desc: 'Pantau pendapatan, laba bersih, dan tren profit margin dalam tampilan Annual atau Quarterly.'
+      },
+      {
+        selector: '#smTargetsCard',
+        title: 'Analyst Price Targets',
+        desc: 'Bandingkan posisi harga saat ini terhadap target harga Low, Average, dan High dari analis.'
+      },
+      {
+        selector: '#smRecsCard',
+        title: 'Analyst Recommendations',
+        desc: 'Lihat tren sebaran rekomendasi Strong Buy, Buy, Hold, Underperform, dan Sell beberapa bulan terakhir.'
+      },
+      {
+        selector: '#smValuationCard',
+        title: 'Valuation Measures',
+        desc: 'Periksa metrik valuasi utama seperti Market Cap, Enterprise Value, P/E, P/B, EV/EBITDA, hingga Dividend Yield.'
+      },
+      {
+        selector: '#smFinancialCard',
+        title: 'Financial Highlights',
+        desc: 'Ringkasan margin laba, ROA/ROE, revenue, kas, utang, rasio lancar, dan free cash flow.'
+      },
+      {
+        selector: 'header.widget-header a[href="./"]',
+        title: 'Kembali ke Saham',
+        desc: 'Kembali ke daftar utama Daily Trading Ideas.'
+      }
+    ];
+  }
+
   if (page === 'portfolio') {
     return [
       { selector: '.calc-hero', title: 'Portfolio Tracker', desc: 'Data portofolio tersimpan hanya di perangkat ini.' },
@@ -485,6 +535,22 @@ function getWelcomeContent(page, mode) {
         { icon: ICONS.sliders, title: 'Universe & Timeframe Snapshot', desc: 'Pindah cepat antar LQ45, IDX80, Custom serta timeframe 15m hingga 1W.' },
         { icon: ICONS.chart, title: 'Chart Multi-Pane & Indikator', desc: 'Overlay EMA/SMA/Pivot serta panel Stoch (default), RSI, Fisher, atau MACD.' },
         { icon: ICONS.search, title: 'Filter Sinyal, Rating & CSV', desc: 'Saring Volume Spike, Breakout, Golden Cross, atau ekspor hasil ke CSV.' }
+      ]
+    };
+  }
+
+  if (page === 'summary') {
+    return {
+      eyebrow: isAdmin ? 'Panduan Summary (Admin)' : 'Panduan Summary',
+      title: 'Jelajahi Fitur Summary Saham',
+      subtitle: 'Fundamental, Earnings & Analis — Folk Trader',
+      lead: 'Ikuti tur singkat untuk mengenal pencarian emiten, grafik EPS & Revenue, target analis, rekomendasi, dan statistik fundamental.',
+      metaName: 'Summary Saham',
+      features: [
+        { icon: ICONS.search, title: 'Pencarian & Chip Cepat', desc: 'Cari ticker IDX atau global serta berpindah cepat lewat chip emiten populer.' },
+        { icon: ICONS.chart, title: 'Earnings Trends', desc: 'Bandingkan EPS (GAAP/Normalized) dan grafik Revenue vs. Earnings (Annual/Quarterly).' },
+        { icon: ICONS.trending, title: 'Analyst Insights', desc: 'Pantau rentang target harga (Low/Average/High) dan tren rekomendasi analis.' },
+        { icon: ICONS.layers, title: 'Valuation & Financial Highlights', desc: 'Periksa rasio valuasi, margin, arus kas, dan posisi utang dalam satu halaman.' }
       ]
     };
   }

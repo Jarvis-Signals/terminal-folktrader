@@ -653,3 +653,216 @@
     font-size: 1.35rem;
   }
 }
+
+/* ========================================================
+   Responsive Hardening (320px+, iOS Safari, tablet, landscape)
+   ======================================================== */
+
+/* Safe-area insets pada .sm-main (iOS notch / home indicator) */
+.sm-main {
+  padding: 14px max(12px, env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+}
+
+@media (min-width: 640px) {
+  .sm-main {
+    padding: 18px max(18px, env(safe-area-inset-right)) calc(36px + env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+    gap: 16px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .sm-main {
+    padding: 20px max(24px, env(safe-area-inset-right)) calc(44px + env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+    gap: 18px;
+  }
+}
+
+/* Search form: full-width saat stacked (< 860px), batasi 420px hanya saat row */
+.sm-search-form {
+  max-width: none;
+}
+
+@media (min-width: 860px) {
+  .sm-search-form {
+    max-width: 420px;
+    flex: 0 1 420px;
+  }
+}
+
+/* Cegah iOS Safari auto-zoom saat fokus input (< 640px) */
+@media (max-width: 639px) {
+  .sm-search-input {
+    font-size: 16px;
+    height: 40px;
+  }
+}
+
+/* Cegah overflow nama emiten panjang di hero */
+.sm-hero-left > div:not(.sm-logo) {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.sm-hero-title,
+.sm-hero-sub {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+/* Pastikan grid item & chart wrap tidak mendorong lebar kartu */
+.sm-rec-layout > *,
+.sm-chart-wrap {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Chart SVG tetap terbaca di HP dengan scroll horizontal halus */
+.sm-chart-wrap {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+}
+
+#smEpsChart .sm-svg,
+#smRevChart .sm-svg {
+  min-width: 480px;
+}
+
+#smRecsChart .sm-svg {
+  min-width: 256px;
+  max-width: 340px;
+  margin: 0 auto;
+}
+
+/* Analyst Price Targets lebih lega di layar sangat sempit */
+.sm-target-badge {
+  max-width: calc(100% - 12px);
+}
+
+@media (max-width: 420px) {
+  .sm-target-wrap {
+    padding: 46px 6px 48px;
+  }
+
+  .sm-target-badge {
+    font-size: 0.72rem;
+    padding: 4px 8px;
+  }
+
+  .sm-target-end {
+    font-size: 0.7rem;
+  }
+}
+
+/* Legend Analyst Recommendations: compact wrap di < 520px, vertikal di >= 520px */
+.sm-rec-legend {
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 12px;
+  font-size: 0.72rem;
+  padding: 9px 10px;
+}
+
+.sm-rec-legend-item {
+  gap: 6px;
+  white-space: nowrap;
+}
+
+@media (min-width: 520px) {
+  .sm-rec-legend {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    gap: 7px;
+    font-size: 0.75rem;
+    padding: 10px 12px;
+  }
+}
+
+/* EPS footer: satu baris rapi di HP kecil (hindari orphan 4+1) */
+@media (max-width: 480px) {
+  .sm-eps-grid {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    gap: 6px;
+  }
+
+  .sm-eps-grid::-webkit-scrollbar {
+    display: none;
+  }
+
+  .sm-eps-grid > div {
+    flex: 1 0 58px;
+    min-width: 58px;
+  }
+}
+
+/* Tabel Statistik: label kiri wrap rapi, angka kanan tidak patah baris */
+.sm-stat-table td:first-child {
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.sm-stat-table td:last-child {
+  white-space: nowrap;
+}
+
+/* Touch target layar sentuh */
+@media (pointer: coarse) {
+  .sm-search-input,
+  .sm-search-btn {
+    min-height: 44px;
+  }
+
+  .sm-chip {
+    min-height: 36px;
+    padding: 0 13px;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .sm-seg-btn {
+    min-height: 36px;
+    padding: 6px 12px;
+  }
+}
+
+/* Landscape viewport pendek (ponsel diputar miring) */
+@media (max-height: 520px) and (orientation: landscape) {
+  .sm-main {
+    padding-top: 10px;
+    padding-bottom: calc(20px + env(safe-area-inset-bottom));
+    gap: 10px;
+  }
+
+  .sm-hero {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 14px;
+  }
+
+  .sm-hero-right {
+    align-items: flex-end;
+  }
+
+  .sm-price {
+    font-size: 1.3rem;
+  }
+
+  .sm-card {
+    padding: 12px 14px;
+    gap: 8px;
+  }
+}
+
+@media (max-height: 520px) and (orientation: landscape) and (min-width: 640px) {
+  .sm-grid-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+}
