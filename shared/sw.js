@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dti-shell-v1.2.0';
+const CACHE_NAME = 'dti-shell-v1.5.6-r23';
 
 const CORE_ASSETS = [
   './',
@@ -49,7 +49,11 @@ const OPTIONAL_ASSETS = [
   './portfolio',
   './css/portfolio.css',
   './js/portfolio-view.js',
-  './js/portfolio-modals.js'
+  './js/portfolio-modals.js',
+  // Summary (opsional)
+  './summary',
+  './css/summary.css',
+  './js/summary.js'
 ];
 
 function fetchFresh(requestOrUrl, redirect = 'follow') {

@@ -127,6 +127,44 @@ export async function fetchYahooChart(symbol, { range = '1mo', interval = '1d', 
 }
 
 /**
+ * Mengambil data fundamental & ringkasan analis (v10/finance/quoteSummary)
+ * melalui Cloudflare Worker CORS proxy (?summary=BBCA.JK).
+ */
+export async function fetchYahooSummary(symbol) {
+  if (!isYahooProxyConfigured()) {
+    throw new ProxyNotConfiguredError();
+  }
+  const clean = String(symbol || '').trim().toUpperCase();
+  if (!clean) {
+    throw new Error('Simbol saham tidak boleh kosong');
+  }
+
+  const url = `${getCleanProxyBase()}/?summary=${encodeURIComponent(clean)}`;
+  const response = await fetchWithTimeout(url, { cache: 'no-store' }, 20000);
+
+  if (!response.ok) {
+    let detail = '';
+    try {
+      const errJson = await response.json();
+      detail = errJson?.error || errJson?.quoteSummary?.error?.description || '';
+    } catch {}
+    throw new Error(detail ? `Summary proxy HTTP ${response.status}: ${detail}` : `Summary proxy HTTP ${response.status}`);
+  }
+
+  const json = await response.json();
+  const qErr = json?.quoteSummary?.error;
+  if (qErr) {
+    throw new Error(qErr.description || qErr.code || 'Data summary tidak tersedia');
+  }
+  const result = json?.quoteSummary?.result?.[0];
+  if (!result) {
+    throw new Error(`Data summary tidak ditemukan untuk ${clean}`);
+  }
+  return result;
+}
+
+
+/**
  * Mengambil harga terbaru Yahoo Finance (+ candle sejak startTimestampSec bila ada)
  * agar evaluasi otomatis Target Archived akurat dan tidak false-trigger ke masa lalu.
  */

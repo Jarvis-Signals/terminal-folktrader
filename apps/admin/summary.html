@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="description" content="Ringkasan Fundamental & Analis Saham (Yahoo Finance) — Earnings Trends, Analyst Price Targets, Recommendations, dan Statistics." />
+  <meta name="theme-color" content="#12151b" id="themeColorMeta" />
+  <meta name="color-scheme" content="dark light" />
+  <script>
+    (function () {
+      var pref = 'system';
+      try {
+        var saved = localStorage.getItem('dti_theme');
+        if (saved === 'light' || saved === 'dark' || saved === 'system') pref = saved;
+      } catch (e) {}
+      var prefersLight = false;
+      try {
+        prefersLight = Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches);
+      } catch (e) {}
+      var theme = pref === 'system' ? (prefersLight ? 'light' : 'dark') : pref;
+      var root = document.documentElement;
+      root.setAttribute('data-theme', theme);
+      root.setAttribute('data-theme-mode', pref);
+      var themeMeta = document.getElementById('themeColorMeta');
+      if (themeMeta) themeMeta.setAttribute('content', theme === 'light' ? '#ffffff' : '#12151b');
+      var schemeMeta = document.querySelector('meta[name="color-scheme"]');
+      if (schemeMeta) schemeMeta.setAttribute('content', theme);
+    })();
+  </script>
+  <style>
+    html[data-theme="dark"] { background-color: #12151b; color-scheme: dark; }
+    html[data-theme="light"] { background-color: #ffffff; color-scheme: light; }
+    @media (min-width: 640px) {
+      html[data-theme="dark"] { background-color: #0b0d10; }
+      html[data-theme="light"] { background-color: #eef2f7; }
+    }
+  </style>
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Dashboard FTA" />
+  <meta name="application-name" content="Dashboard FTA" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" href="./assets/logo.png" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+  <title>Summary Saham — Folk Trader</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./css/styles.css" />
+  <link rel="stylesheet" href="./css/summary.css" />
+  <script type="module" src="./js/summary.js"></script>
+</head>
+<body>
+  <main class="widget" aria-label="Summary Fundamental Saham">
+    <div class="widget-top">
+      <header class="widget-header">
+        <div class="header-logo-wrap">
+          <img src="./assets/logo.png" alt="Logo Folk Trader" class="brand-logo" width="30" height="30" />
+        </div>
+        <h1 class="header-title">Summary</h1>
+        <div class="header-actions">
+          <a href="./" class="icon-btn icon-btn--calc" title="Kembali ke Saham" aria-label="Kembali ke Saham">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M19 12H5M12 19l-7-7 7-7" />
+            </svg>
+            <span class="calc-link-label">Saham</span>
+          </a>
+          <a href="./screener" class="icon-btn icon-btn--calc" title="Stock Screener" aria-label="Buka Screener">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+            </svg>
+            <span class="calc-link-label">Screener</span>
+          </a>
+          <a href="./mappingidea" class="icon-btn icon-btn--calc" title="Mapping Idea" aria-label="Buka Mapping Idea">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="10" /><path d="M2 12h20" /><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
+            </svg>
+            <span class="calc-link-label">Mapping Idea</span>
+          </a>
+          <a href="./kalkulator" class="icon-btn icon-btn--calc" title="Kalkulator Saham" aria-label="Buka Kalkulator Saham">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect width="16" height="20" x="4" y="2" rx="2" /><line x1="8" x2="16" y1="6" y2="6" /><line x1="16" x2="16" y1="14" y2="18" />
+            </svg>
+            <span class="calc-link-label">Kalkulator</span>
+          </a>
+          <button id="themeBtn" type="button" class="icon-btn" data-theme-mode="system" title="Tema: Ikuti Perangkat" aria-label="Ganti Tema">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="2" y="3" width="20" height="14" rx="2"></rect>
+              <path d="M8 21h8M12 17v4"></path>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <div id="statusStrip" class="status-strip">
+        <span class="status-message"><span class="dot"></span><span id="statusText">Memuat ringkasan Yahoo Finance...</span></span>
+      </div>
+    </div>
+
+    <div class="sm-main">
+      <!-- Search & Quick Chips -->
+      <section class="sm-search-bar" aria-label="Cari Emiten">
+        <form id="smSearchForm" class="sm-search-form">
+          <input id="smSearchInput" class="sm-search-input" type="text" placeholder="Ketik ticker (contoh: BBCA, BBRI, AAPL)..." autocomplete="off" />
+          <button type="submit" class="sm-search-btn">Cari</button>
+        </form>
+        <div id="smChips" class="sm-chips" aria-label="Emiten Populer"></div>
+      </section>
+
+      <div id="smNotice" class="sm-notice" hidden></div>
+
+      <!-- Quote Hero -->
+      <section class="sm-hero" aria-label="Informasi Harga Saham">
+        <div class="sm-hero-left">
+          <div id="smLogo" class="sm-logo">BBCA</div>
+          <div>
+            <h2 id="smHeroTitle" class="sm-hero-title">Memuat...</h2>
+            <p id="smHeroSub" class="sm-hero-sub">-</p>
+          </div>
+        </div>
+        <div class="sm-hero-right">
+          <div id="smPrice" class="sm-price">-</div>
+          <div id="smChange" class="sm-change flat">-</div>
+          <div id="smHeroMeta" class="sm-hero-meta">-</div>
+        </div>
+      </section>
+
+      <!-- Earnings Trends -->
+      <h2 class="sm-section-title">Earnings Trends <span>&rsaquo;</span></h2>
+      <section class="sm-grid-2" aria-label="Earnings Trends">
+        <article class="sm-card">
+          <div class="sm-card-head">
+            <h3 class="sm-card-title">Earnings Per Share</h3>
+            <div class="sm-seg" role="group" aria-label="Mode EPS">
+              <button type="button" class="sm-seg-btn" data-eps-mode="gaap">GAAP</button>
+              <button type="button" class="sm-seg-btn active" data-eps-mode="normalized">Normalized</button>
+            </div>
+          </div>
+          <p id="smEpsSub" class="sm-card-sub">-</p>
+          <div id="smEpsChart" class="sm-chart-wrap"><div class="sm-empty">Memuat data EPS...</div></div>
+          <div id="smEpsFoot" class="sm-eps-grid"></div>
+        </article>
+
+        <article class="sm-card">
+          <div class="sm-card-head">
+            <h3 class="sm-card-title">Revenue vs. Earnings</h3>
+            <div class="sm-seg" role="group" aria-label="Periode Laporan">
+              <button type="button" class="sm-seg-btn" data-rev-mode="annual">Annual</button>
+              <button type="button" class="sm-seg-btn active" data-rev-mode="quarterly">Quarterly</button>
+            </div>
+          </div>
+          <p id="smRevSub" class="sm-card-sub">-</p>
+          <div id="smRevChart" class="sm-chart-wrap"><div class="sm-empty">Memuat data Revenue vs. Earnings...</div></div>
+        </article>
+      </section>
+
+      <!-- Analyst Insights -->
+      <h2 class="sm-section-title">Analyst Insights <span>&rsaquo;</span></h2>
+      <section class="sm-grid-2" aria-label="Analyst Insights">
+        <article class="sm-card">
+          <h3 class="sm-card-title">Analyst Price Targets</h3>
+          <div id="smTargetsBody"><div class="sm-empty">Memuat target harga analis...</div></div>
+        </article>
+
+        <article class="sm-card">
+          <h3 class="sm-card-title">Analyst Recommendations</h3>
+          <div class="sm-rec-layout">
+            <div id="smRecsChart" class="sm-chart-wrap"><div class="sm-empty">Memuat rekomendasi analis...</div></div>
+            <div class="sm-rec-legend" aria-label="Legenda Rekomendasi">
+              <div class="sm-rec-legend-item"><span class="sm-rec-legend-dot" style="background:#0f766e;"></span>Strong Buy</div>
+              <div class="sm-rec-legend-item"><span class="sm-rec-legend-dot" style="background:#65a30d;"></span>Buy</div>
+              <div class="sm-rec-legend-item"><span class="sm-rec-legend-dot" style="background:#facc15;"></span>Hold</div>
+              <div class="sm-rec-legend-item"><span class="sm-rec-legend-dot" style="background:#f97316;"></span>Underperform</div>
+              <div class="sm-rec-legend-item"><span class="sm-rec-legend-dot" style="background:#dc2626;"></span>Sell</div>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <!-- Statistics -->
+      <h2 class="sm-section-title">Statistics <span>&rsaquo;</span></h2>
+      <section class="sm-grid-2" aria-label="Statistik Fundamental">
+        <article class="sm-card">
+          <h3 class="sm-stat-group-title">Valuation Measures</h3>
+          <table class="sm-stat-table">
+            <tbody id="smValuationBody"><tr><td colspan="2" class="sm-empty">Memuat statistik valuasi...</td></tr></tbody>
+          </table>
+        </article>
+
+        <article class="sm-card">
+          <h3 class="sm-stat-group-title">Financial Highlights</h3>
+          <table class="sm-stat-table">
+            <tbody id="smFinancialBody"><tr><td colspan="2" class="sm-empty">Memuat ringkasan finansial...</td></tr></tbody>
+          </table>
+        </article>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

@@ -1,5 +1,5 @@
 /**
- * Cloudflare Worker — CORS Proxy Khusus Yahoo Finance (v8/finance/chart)
+ * Cloudflare Worker — CORS Proxy Khusus Yahoo Finance (v8/finance/chart & v10/finance/quoteSummary)
  *
  * Cara Deploy Gratis (tanpa kartu kredit, kuota gratis 100.000 request/hari):
  * 1. Buka https://dash.cloudflare.com -> Workers & Pages -> Create -> Create Worker
@@ -10,6 +10,7 @@
  *
  * Keamanan: Proxy ini HANYA mengizinkan GET ke:
  * - /v8/finance/chart/ milik query1/query2.finance.yahoo.com (?symbol=...)
+ * - /v10/finance/quoteSummary/ milik query1/query2.finance.yahoo.com (?summary=...)
  * - /logos/companies/<TICKER>.png milik assets.stockbit.com (?logo=...)
  * (bukan open proxy).
  */
@@ -20,6 +21,26 @@ const ALLOWED_INTERVALS = new Set(['1m', '2m', '5m', '15m', '30m', '60m', '90m',
 const SYMBOL_REGEX = /^[A-Z0-9^._=-]{1,20}$/;
 const LOGO_CODE_REGEX = /^[A-Z0-9]{1,10}$/;
 const STOCKBIT_LOGO_BASE = 'https://assets.stockbit.com/logos/companies/';
+const SUMMARY_MODULES = [
+  'price',
+  'summaryDetail',
+  'defaultKeyStatistics',
+  'financialData',
+  'assetProfile',
+  'earnings',
+  'earningsTrend',
+  'earningsHistory',
+  'recommendationTrend',
+  'incomeStatementHistory',
+  'incomeStatementHistoryQuarterly'
+].join(',');
+
+const BROWSER_UA =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
+// Cache session cookie + crumb Yahoo Finance per isolate (30 menit)
+let yahooSessionCache = { cookie: '', crumb: '', expiresAt: 0 };
+const SESSION_TTL_MS = 30 * 60 * 1000;
 
 function corsHeaders(extra = {}) {
   return {
@@ -54,7 +75,73 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = UPSTREAM_TIMEOUT_
   }
 }
 
-async function fetchFromYahoo(pathAndQuery) {
+function extractSetCookieHeader(res) {
+  try {
+    if (typeof res.headers.getSetCookie === 'function') {
+      const list = res.headers.getSetCookie();
+      if (list && list.length) {
+        return list.map((c) => String(c).split(';')[0]).filter(Boolean).join('; ');
+      }
+    }
+  } catch {}
+  const raw = res.headers.get('set-cookie') || '';
+  if (!raw) return '';
+  return raw
+    .split(/,(?=[^;]+=[^;]+)/)
+    .map((c) => c.trim().split(';')[0])
+    .filter(Boolean)
+    .join('; ');
+}
+
+async function getYahooCrumb(forceRefresh = false) {
+  const now = Date.now();
+  if (!forceRefresh && yahooSessionCache.cookie && yahooSessionCache.crumb && now < yahooSessionCache.expiresAt) {
+    return yahooSessionCache;
+  }
+
+  // Langkah 1: ambil session cookie dari fc.yahoo.com (biasanya balas 404 tapi membawa Set-Cookie)
+  const cookieRes = await fetchWithTimeout('https://fc.yahoo.com/', {
+    headers: {
+      'User-Agent': BROWSER_UA,
+      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
+    },
+    redirect: 'manual'
+  }, 6000);
+  const cookie = extractSetCookieHeader(cookieRes);
+  if (cookieRes.body) {
+    try { await cookieRes.body.cancel(); } catch {}
+  }
+
+  if (!cookie) {
+    throw new Error('Tidak dapat mengambil session cookie Yahoo Finance');
+  }
+
+  // Langkah 2: tukar cookie dengan crumb
+  const crumbRes = await fetchWithTimeout('https://query1.finance.yahoo.com/v1/test/getcrumb', {
+    headers: {
+      'User-Agent': BROWSER_UA,
+      'Cookie': cookie,
+      'Accept': 'text/plain,*/*'
+    }
+  }, 6000);
+
+  if (!crumbRes.ok) {
+    if (crumbRes.body) {
+      try { await crumbRes.body.cancel(); } catch {}
+    }
+    throw new Error(`Gagal mengambil crumb Yahoo Finance (HTTP ${crumbRes.status})`);
+  }
+
+  const crumb = (await crumbRes.text()).trim();
+  if (!crumb || crumb.startsWith('<')) {
+    throw new Error('Crumb Yahoo Finance tidak valid');
+  }
+
+  yahooSessionCache = { cookie, crumb, expiresAt: now + SESSION_TTL_MS };
+  return yahooSessionCache;
+}
+
+async function fetchFromYahoo(pathAndQuery, extraHeaders = {}, cacheTtl = 30) {
   const hosts = ['query1.finance.yahoo.com', 'query2.finance.yahoo.com'];
   let lastResponse = null;
   let lastError = null;
@@ -65,13 +152,14 @@ async function fetchFromYahoo(pathAndQuery) {
     try {
       res = await fetchWithTimeout(targetUrl, {
         headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+          'User-Agent': BROWSER_UA,
           'Accept': 'application/json, text/plain, */*',
-          'Accept-Language': 'en-US,en;q=0.9'
+          'Accept-Language': 'en-US,en;q=0.9',
+          ...extraHeaders
         },
         cf: {
-          cacheEverything: true,
-          cacheTtlByStatus: { '200-299': 30, '400-599': -1 }
+          cacheEverything: cacheTtl > 0,
+          cacheTtlByStatus: cacheTtl > 0 ? { '200-299': cacheTtl, '400-599': -1 } : undefined
         }
       });
     } catch (err) {
@@ -97,6 +185,58 @@ async function fetchFromYahoo(pathAndQuery) {
   return lastResponse;
 }
 
+async function handleYahooSummary(symbolRaw) {
+  const symbol = (symbolRaw || '').trim().toUpperCase();
+  if (!SYMBOL_REGEX.test(symbol)) {
+    return jsonResponse({ error: 'Invalid summary symbol format' }, 400);
+  }
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const session = await getYahooCrumb(attempt === 1);
+    const params = new URLSearchParams({
+      modules: SUMMARY_MODULES,
+      formatted: 'false',
+      crumb: session.crumb
+    });
+    const pathAndQuery = `/v10/finance/quoteSummary/${encodeURIComponent(symbol)}?${params.toString()}`;
+    const yahooRes = await fetchFromYahoo(pathAndQuery, { Cookie: session.cookie }, 300);
+
+    if (!yahooRes) {
+      return jsonResponse({ error: 'Upstream Yahoo Finance unavailable' }, 502);
+    }
+
+    if ((yahooRes.status === 401 || yahooRes.status === 403) && attempt === 0) {
+      if (yahooRes.body) {
+        try { await yahooRes.body.cancel(); } catch {}
+      }
+      yahooSessionCache = { cookie: '', crumb: '', expiresAt: 0 };
+      continue;
+    }
+
+    const upstreamType = (yahooRes.headers.get('Content-Type') || '').toLowerCase();
+    if (!upstreamType.includes('json')) {
+      if (yahooRes.body) {
+        try { await yahooRes.body.cancel(); } catch {}
+      }
+      return jsonResponse(
+        { error: `Upstream quoteSummary returned non-JSON (HTTP ${yahooRes.status})` },
+        yahooRes.status >= 400 ? yahooRes.status : 502
+      );
+    }
+
+    const body = await yahooRes.text();
+    return new Response(body, {
+      status: yahooRes.status,
+      headers: corsHeaders({
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': yahooRes.ok ? 'public, max-age=300, s-maxage=300' : 'no-store'
+      })
+    });
+  }
+
+  return jsonResponse({ error: 'Gagal memuat quoteSummary Yahoo Finance' }, 502);
+}
+
 async function handleStockbitLogo(codeRaw) {
   const code = (codeRaw || '').trim().toUpperCase();
   if (!LOGO_CODE_REGEX.test(code)) {
@@ -106,7 +246,7 @@ async function handleStockbitLogo(codeRaw) {
   const targetUrl = `${STOCKBIT_LOGO_BASE}${encodeURIComponent(code)}.png`;
   const res = await fetchWithTimeout(targetUrl, {
     headers: {
-      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+      'User-Agent': BROWSER_UA,
       'Accept': 'image/png,image/webp,image/avif,image/*,*/*;q=0.8'
     },
     cf: {
@@ -159,6 +299,15 @@ export default {
       }
     }
 
+    const summaryParam = reqUrl.searchParams.get('summary');
+    if (summaryParam !== null) {
+      try {
+        return await handleYahooSummary(summaryParam);
+      } catch (err) {
+        return jsonResponse({ error: 'Summary proxy fetch failed', detail: String(err?.message || err) }, 502);
+      }
+    }
+
     const symbolRaw = (reqUrl.searchParams.get('symbol') || '').trim().toUpperCase();
 
     if (!symbolRaw) {
@@ -167,6 +316,7 @@ export default {
           ok: true,
           service: 'Folk Trader Yahoo Finance & Logo CORS Proxy',
           usage: '/?symbol=ADRO.JK&range=1mo&interval=1d',
+          summary_usage: '/?summary=BBCA.JK',
           logo_usage: '/?logo=BBCA'
         },
         200,
