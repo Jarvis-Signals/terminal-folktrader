@@ -1187,6 +1187,7 @@ async function renderCandlestickChart(candles, isIntraday) {
       },
       grid: { vertLines: { color: colors.grid }, horzLines: { color: colors.grid } },
       crosshair: { mode: LWC.CrosshairMode.Normal },
+      localization: { priceFormatter: (price) => String(Math.round(price)) },
       rightPriceScale: { borderColor: colors.border, minimumWidth: CHART_PRICE_SCALE_MIN_WIDTH },
       timeScale: {
         borderColor: colors.border,
@@ -1204,7 +1205,8 @@ async function renderCandlestickChart(candles, isIntraday) {
       downColor: '#f04444',
       borderVisible: false,
       wickUpColor: '#00c875',
-      wickDownColor: '#f04444'
+      wickDownColor: '#f04444',
+      priceFormat: { type: 'price', precision: 0, minMove: 1 }
     });
 
     volumeSeries = chartInstance.addSeries(LWC.HistogramSeries, {

@@ -16,20 +16,18 @@ function getResponsiveRightOffset(width) {
 function formatDisplayPrice(val) {
   const num = Number(val);
   if (!Number.isFinite(num)) return '-';
-  const safeNum = Math.abs(num) < 0.005 ? 0 : num;
-  const isWhole = Math.abs(safeNum - Math.round(safeNum)) < 0.005;
-  return safeNum.toLocaleString('id-ID', {
-    minimumFractionDigits: isWhole ? 0 : 2,
-    maximumFractionDigits: isWhole ? 0 : 2
+  const rounded = Math.round(num);
+  return (rounded === 0 ? 0 : rounded).toLocaleString('id-ID', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0
   });
 }
 
 function formatCopyPrice(val) {
   const num = Number(val);
   if (!Number.isFinite(num)) return '';
-  return Math.abs(num - Math.round(num)) < 0.005
-    ? String(Math.round(num))
-    : num.toFixed(2);
+  const rounded = Math.round(num);
+  return String(rounded === 0 ? 0 : rounded);
 }
 
 async function copyTextSafe(text) {
