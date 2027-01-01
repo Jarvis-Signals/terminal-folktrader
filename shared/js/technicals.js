@@ -440,26 +440,88 @@ export function isLastBarFinal(candles, quote = null, nowMs = Date.now()) {
   return nowMs >= day.getTime() + (9 * 60 + 15) * 60e3; // 16:15 WIB = 09:15 UTC
 }
 
-export function calcPivotPoints(candles, quote = null, nowMs = Date.now()) {
+export function calcPivotPointsByType(candles, options = {}) {
   if (!Array.isArray(candles) || candles.length < 2) return null;
-  // Basis: bar terakhir yang sudah selesai (stabil selama sesi, tidak telat setelah tutup)
-  const ref = candles[candles.length - (isLastBarFinal(candles, quote, nowMs) ? 1 : 2)];
+  const {
+    type = 'traditional',
+    quote = null,
+    nowMs = Date.now()
+  } = options || {};
+  const t = String(type || 'traditional').toLowerCase();
+  const refIdx = candles.length - (isLastBarFinal(candles, quote, nowMs) ? 1 : 2);
+  const ref = candles[refIdx];
+  const o = Number(ref.open);
   const h = Number(ref.high);
   const l = Number(ref.low);
   const c = Number(ref.close);
   if (![h, l, c].every((v) => Number.isFinite(v) && v > 0)) return null;
-  const p = (h + l + c) / 3;
-  const r1 = 2 * p - l;
-  const s1 = 2 * p - h;
-  const r2 = p + (h - l);
-  const s2 = p - (h - l);
-  return {
-    p: roundToIdxTick(p),
-    r1: roundToIdxTick(r1),
-    r2: roundToIdxTick(r2),
-    s1: roundToIdxTick(s1),
-    s2: roundToIdxTick(s2)
-  };
+  const rng = h - l;
+  const safeO = Number.isFinite(o) && o > 0 ? o : c;
+
+  let p = (h + l + c) / 3;
+  let r1, s1, r2, s2, r3, s3, r4, s4;
+
+  if (t === 'fibonacci') {
+    r1 = p + 0.382 * rng;
+    s1 = p - 0.382 * rng;
+    r2 = p + 0.618 * rng;
+    s2 = p - 0.618 * rng;
+    r3 = p + rng;
+    s3 = p - rng;
+  } else if (t === 'woodie') {
+    p = (h + l + 2 * c) / 4;
+    r1 = 2 * p - l;
+    s1 = 2 * p - h;
+    r2 = p + rng;
+    s2 = p - rng;
+    r3 = h + 2 * (p - l);
+    s3 = l - 2 * (h - p);
+    r4 = r3 + rng;
+    s4 = s3 - rng;
+  } else if (t === 'classic') {
+    r1 = 2 * p - l;
+    s1 = 2 * p - h;
+    r2 = p + rng;
+    s2 = p - rng;
+    r3 = p + 2 * rng;
+    s3 = p - 2 * rng;
+    r4 = p + 3 * rng;
+    s4 = p - 3 * rng;
+  } else if (t === 'dm') {
+    const x = c < safeO ? h + 2 * l + c : c > safeO ? 2 * h + l + c : h + l + 2 * c;
+    p = x / 4;
+    r1 = x / 2 - l;
+    s1 = x / 2 - h;
+  } else if (t === 'camarilla') {
+    r1 = c + (rng * 1.1) / 12;
+    s1 = c - (rng * 1.1) / 12;
+    r2 = c + (rng * 1.1) / 6;
+    s2 = c - (rng * 1.1) / 6;
+    r3 = c + (rng * 1.1) / 4;
+    s3 = c - (rng * 1.1) / 4;
+    r4 = c + (rng * 1.1) / 2;
+    s4 = c - (rng * 1.1) / 2;
+  } else {
+    // Traditional (default TradingView / Stockbit)
+    r1 = 2 * p - l;
+    s1 = 2 * p - h;
+    r2 = p + rng;
+    s2 = p - rng;
+    r3 = p * 2 + (h - 2 * l);
+    s3 = p * 2 - (2 * h - l);
+    r4 = p * 3 + (h - 3 * l);
+    s4 = p * 3 - (3 * h - l);
+  }
+
+  const out = { type: t, p: roundToIdxTick(p) };
+  for (const [k, v] of [['r1', r1], ['r2', r2], ['r3', r3], ['r4', r4], ['s1', s1], ['s2', s2], ['s3', s3], ['s4', s4]]) {
+    if (Number.isFinite(v) && v > 0) out[k] = roundToIdxTick(v);
+  }
+  return out;
+}
+
+export function calcPivotPoints(candles, quote = null, nowMs = Date.now()) {
+  return calcPivotPointsByType(candles, { type: 'traditional', quote, nowMs });
 }
 
 function tallySignals(rows) {

@@ -29,6 +29,7 @@ import {
   calcStochasticSeries,
   calcMACDSeries,
   calcFisherSeries,
+  calcPivotPointsByType,
 
 } from './technicals.js';
 import { createChartInteractionController } from './screener-chart-ux.js';
@@ -433,6 +434,8 @@ function syncSegmentedButtons() {
   document.querySelectorAll('[data-view]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.view === state.viewMode);
   });
+  initPivotSettingsModal();
+
   document.querySelectorAll('[data-ov]').forEach((btn) => {
     const key = btn.dataset.ov;
     btn.classList.toggle('active', Boolean(state.overlays[key]));
@@ -893,15 +896,22 @@ function renderTechnicalDetails(analysis) {
   }
 
   if (dom.pivotTableBody) {
-    const p = analysis.pivots;
+    const p = (state.selectedCandles?.length >= 2
+      ? calcPivotPointsByType(state.selectedCandles, { type: pivotSettings.type, quote: state.selectedQuote })
+      : null) || analysis.pivots;
     if (p) {
-      dom.pivotTableBody.innerHTML = [
+      const rows = [
+        ['Resistance 4 (R4)', p.r4, 'c-sell'],
+        ['Resistance 3 (R3)', p.r3, 'c-sell'],
         ['Resistance 2 (R2)', p.r2, 'c-sell'],
         ['Resistance 1 (R1)', p.r1, 'c-sell'],
         ['Pivot Point (P)', p.p, ''],
         ['Support 1 (S1)', p.s1, 'c-buy'],
-        ['Support 2 (S2)', p.s2, 'c-buy']
-      ].map(([lbl, val, cls]) => `<tr><td>${lbl}</td><td class="ta-r ${cls}" style="font-weight:700;">${formatPrice(Number(val), '-', 'IDR')}</td></tr>`).join('');
+        ['Support 2 (S2)', p.s2, 'c-buy'],
+        ['Support 3 (S3)', p.s3, 'c-buy'],
+        ['Support 4 (S4)', p.s4, 'c-buy']
+      ].filter(([, val]) => Number.isFinite(val));
+      dom.pivotTableBody.innerHTML = rows.map(([lbl, val, cls]) => `<tr><td>${lbl}</td><td class="ta-r ${cls}" style="font-weight:700;">${formatPrice(Number(val), '-', 'IDR')}</td></tr>`).join('');
     } else {
       dom.pivotTableBody.innerHTML = '<tr><td colspan="2" style="text-align:center;color:var(--text-muted);">Belum ada data</td></tr>';
     }
@@ -957,6 +967,153 @@ function updateChartTheme() {
   });
 }
 
+
+const PIVOT_SETTINGS_KEY = 'dti_pivot_settings_v1';
+const DEFAULT_PIVOT_SETTINGS = {
+  type: 'traditional',
+  showHistorical: false,
+  timeframe: 'auto',
+  pivotsBack: 15,
+  symbolMode: 'main',
+  otherSymbol: '',
+  color: '#ff9800',
+  lineWidth: 1,
+  showLabels: true,
+  levels: { r4: true, r3: true, r2: true, r1: true, p: true, s1: true, s2: true, s3: true, s4: true },
+  visibility: { '15m': true, '1h': true, '1d': true, '1w': true }
+};
+
+function loadPivotSettings() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(PIVOT_SETTINGS_KEY) || 'null');
+    if (raw && typeof raw === 'object') {
+      return {
+        ...DEFAULT_PIVOT_SETTINGS,
+        ...raw,
+        levels: { ...DEFAULT_PIVOT_SETTINGS.levels, ...(raw.levels || {}) },
+        visibility: { ...DEFAULT_PIVOT_SETTINGS.visibility, ...(raw.visibility || {}) }
+      };
+    }
+  } catch {}
+  return {
+    ...DEFAULT_PIVOT_SETTINGS,
+    levels: { ...DEFAULT_PIVOT_SETTINGS.levels },
+    visibility: { ...DEFAULT_PIVOT_SETTINGS.visibility }
+  };
+}
+
+function savePivotSettings(cfg) {
+  try { localStorage.setItem(PIVOT_SETTINGS_KEY, JSON.stringify(cfg)); } catch {}
+}
+
+let pivotSettings = loadPivotSettings();
+
+function initPivotSettingsModal() {
+  const openBtn = $('scPivotCfgBtn');
+  const modal = $('scPivotModal');
+  if (!openBtn || !modal) return;
+  const closeBtn = $('scPivotCloseBtn');
+  const cancelBtn = $('scPivotCancelBtn');
+  const okBtn = $('scPivotOkBtn');
+  const defaultsBtn = $('scPivotDefaultsBtn');
+  const typeEl = $('scPvType');
+  const histEl = $('scPvShowHistory');
+  const tfEl = $('scPvTimeframe');
+  const backEl = $('scPvBack');
+  const symMainEl = $('scPvSymMain');
+  const symOtherEl = $('scPvSymOther');
+  const otherInputEl = $('scPvOtherSymbol');
+  const colorEl = $('scPvColor');
+  const widthEl = $('scPvLineWidth');
+  const labelsEl = $('scPvShowLabels');
+
+  const syncForm = (cfg) => {
+    if (typeEl) typeEl.value = cfg.type || 'traditional';
+    if (histEl) histEl.checked = Boolean(cfg.showHistorical);
+    if (tfEl) tfEl.value = cfg.timeframe || 'auto';
+    if (backEl) backEl.value = String(cfg.pivotsBack || 15);
+    if (symMainEl) symMainEl.checked = cfg.symbolMode !== 'other';
+    if (symOtherEl) symOtherEl.checked = cfg.symbolMode === 'other';
+    if (otherInputEl) {
+      otherInputEl.value = cfg.otherSymbol || '';
+      otherInputEl.disabled = cfg.symbolMode !== 'other';
+    }
+    if (colorEl) colorEl.value = cfg.color || '#ff9800';
+    if (widthEl) widthEl.value = String(cfg.lineWidth || 1);
+    if (labelsEl) labelsEl.checked = cfg.showLabels !== false;
+    modal.querySelectorAll('[data-pv-level]').forEach((el) => {
+      el.checked = cfg.levels?.[el.dataset.pvLevel] !== false;
+    });
+    modal.querySelectorAll('[data-pv-vis]').forEach((el) => {
+      el.checked = cfg.visibility?.[el.dataset.pvVis] !== false;
+    });
+  };
+
+  const openModal = () => {
+    syncForm(pivotSettings);
+    modal.hidden = false;
+  };
+  const closeModal = () => { modal.hidden = true; };
+
+  openBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    openModal();
+  });
+  closeBtn?.addEventListener('click', closeModal);
+  cancelBtn?.addEventListener('click', closeModal);
+  modal.addEventListener('click', (e) => {
+    if (e.target === modal) closeModal();
+  });
+
+  symMainEl?.addEventListener('change', () => {
+    if (otherInputEl) otherInputEl.disabled = true;
+  });
+  symOtherEl?.addEventListener('change', () => {
+    if (otherInputEl) otherInputEl.disabled = false;
+  });
+
+  modal.querySelectorAll('[data-pv-tab]').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      const target = tab.dataset.pvTab;
+      modal.querySelectorAll('[data-pv-tab]').forEach((t) => t.classList.toggle('active', t === tab));
+      modal.querySelectorAll('[data-pv-panel]').forEach((p) => { p.hidden = p.dataset.pvPanel !== target; });
+    });
+  });
+
+  defaultsBtn?.addEventListener('click', () => {
+    syncForm(DEFAULT_PIVOT_SETTINGS);
+  });
+
+  okBtn?.addEventListener('click', () => {
+    const levels = {};
+    modal.querySelectorAll('[data-pv-level]').forEach((el) => {
+      levels[el.dataset.pvLevel] = el.checked;
+    });
+    const visibility = {};
+    modal.querySelectorAll('[data-pv-vis]').forEach((el) => {
+      visibility[el.dataset.pvVis] = el.checked;
+    });
+    pivotSettings = {
+      type: typeEl?.value || 'traditional',
+      showHistorical: Boolean(histEl?.checked),
+      timeframe: tfEl?.value || 'auto',
+      pivotsBack: Math.max(1, Math.min(50, Number(backEl?.value) || 15)),
+      symbolMode: symOtherEl?.checked ? 'other' : 'main',
+      otherSymbol: String(otherInputEl?.value || '').trim().toUpperCase(),
+      color: colorEl?.value || '#ff9800',
+      lineWidth: Number(widthEl?.value) === 2 ? 2 : 1,
+      showLabels: Boolean(labelsEl?.checked),
+      levels,
+      visibility
+    };
+    savePivotSettings(pivotSettings);
+    closeModal();
+    applyChartOverlays();
+    if (state.selectedAnalysis) renderTechnicalDetails(state.selectedAnalysis);
+    showToast(`Pivots diperbarui (${pivotSettings.type.toUpperCase()})`);
+  });
+}
+
 function clearOverlaysAndPivots() {
   if (chartInstance) {
     for (const s of Object.values(overlaySeriesMap)) {
@@ -1007,18 +1164,39 @@ function applyChartOverlays() {
       overlaySeriesMap.sma200 = s;
     }
   }
-  if (state.overlays.pivot && state.selectedAnalysis?.pivots) {
-    const p = state.selectedAnalysis.pivots;
-    const defs = [
-      ['R1', p.r1, '#f87171', chartLwc.LineStyle.Dashed],
-      ['P', p.p, '#94a3b8', chartLwc.LineStyle.Solid],
-      ['S1', p.s1, '#34d399', chartLwc.LineStyle.Dashed]
-    ];
-    for (const [title, price, color, lineStyle] of defs) {
-      if (Number.isFinite(price)) {
-        pivotLines.push(candleSeries.createPriceLine({
-          price, color, lineWidth: 1, lineStyle, axisLabelVisible: true, title
-        }));
+  if (state.overlays.pivot && state.selectedCandles?.length >= 2) {
+    const tfKey = state.chartRange ? '1d' : state.chartTf;
+    const visibleOnTf = pivotSettings.visibility?.[tfKey] !== false;
+    const p = calcPivotPointsByType(state.selectedCandles, {
+      type: pivotSettings.type,
+      quote: state.selectedQuote
+    }) || state.selectedAnalysis?.pivots;
+    if (visibleOnTf && p) {
+      const baseColor = pivotSettings.color || '#ff9800';
+      const lw = Number(pivotSettings.lineWidth) === 2 ? 2 : 1;
+      const showLbl = pivotSettings.showLabels !== false;
+      const defs = [
+        ['r4', 'R4', p.r4],
+        ['r3', 'R3', p.r3],
+        ['r2', 'R2', p.r2],
+        ['r1', 'R1', p.r1],
+        ['p', 'P', p.p],
+        ['s1', 'S1', p.s1],
+        ['s2', 'S2', p.s2],
+        ['s3', 'S3', p.s3],
+        ['s4', 'S4', p.s4]
+      ];
+      for (const [key, title, price] of defs) {
+        if (pivotSettings.levels?.[key] !== false && Number.isFinite(price)) {
+          pivotLines.push(candleSeries.createPriceLine({
+            price,
+            color: baseColor,
+            lineWidth: lw,
+            lineStyle: key === 'p' ? chartLwc.LineStyle.Solid : chartLwc.LineStyle.Dashed,
+            axisLabelVisible: showLbl,
+            title: showLbl ? title : ''
+          }));
+        }
       }
     }
   }

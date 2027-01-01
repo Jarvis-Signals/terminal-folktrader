@@ -237,7 +237,7 @@
               <button type="button" class="sc-ov-btn active" data-ov="ema20"><span class="sc-ov-dot"></span>EMA 20</button>
               <button type="button" class="sc-ov-btn active" data-ov="sma50"><span class="sc-ov-dot"></span>SMA 50</button>
               <button type="button" class="sc-ov-btn" data-ov="sma200"><span class="sc-ov-dot"></span>SMA 200</button>
-              <button type="button" class="sc-ov-btn active" data-ov="pivot"><span class="sc-ov-dot"></span>Pivot</button>
+              <span class="sc-ov-pivot-wrap"><button type="button" class="sc-ov-btn active" data-ov="pivot"><span class="sc-ov-dot"></span>Pivot</button><button type="button" id="scPivotCfgBtn" class="sc-ov-cfg-btn" title="Pengaturan Pivots" aria-label="Pengaturan Pivots"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg></button></span>
             </div>
             <span class="sc-tb-sep" aria-hidden="true"></span>
             <div class="sc-tf-group" role="group" aria-label="Panel Oscillator">
@@ -416,5 +416,108 @@
   </main>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <!-- TradingView / Stockbit Pivots Settings Modal -->
+  <div id="scPivotModal" class="sc-pv-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="scPivotModalTitle">
+    <div class="sc-pv-modal">
+      <div class="sc-pv-head">
+        <h3 id="scPivotModalTitle" class="sc-pv-title">Pivots</h3>
+        <button type="button" id="scPivotCloseBtn" class="sc-pv-close" aria-label="Tutup">&times;</button>
+      </div>
+      <div class="sc-pv-tabs" role="tablist">
+        <button type="button" class="sc-pv-tab active" data-pv-tab="inputs" role="tab">Inputs</button>
+        <button type="button" class="sc-pv-tab" data-pv-tab="style" role="tab">Style</button>
+        <button type="button" class="sc-pv-tab" data-pv-tab="visibility" role="tab">Visibility</button>
+      </div>
+      <div class="sc-pv-body">
+        <div class="sc-pv-panel" data-pv-panel="inputs">
+          <div class="sc-pv-row">
+            <label class="sc-pv-label" for="scPvType">Type</label>
+            <select id="scPvType" class="sc-pv-select">
+              <option value="traditional">Traditional</option>
+              <option value="fibonacci">Fibonacci</option>
+              <option value="woodie">Woodie</option>
+              <option value="classic">Classic</option>
+              <option value="dm">DM</option>
+              <option value="camarilla">Camarilla</option>
+            </select>
+          </div>
+          <label class="sc-pv-check">
+            <input type="checkbox" id="scPvShowHistory">
+            <span>Show historical pivots</span>
+          </label>
+          <div class="sc-pv-row">
+            <label class="sc-pv-label" for="scPvTimeframe">Pivots Timeframe</label>
+            <select id="scPvTimeframe" class="sc-pv-select">
+              <option value="auto">Auto</option>
+              <option value="daily">Daily</option>
+              <option value="weekly">Weekly</option>
+              <option value="monthly">Monthly</option>
+              <option value="quarterly">Quarterly</option>
+              <option value="yearly">Yearly</option>
+            </select>
+          </div>
+          <div class="sc-pv-row">
+            <label class="sc-pv-label" for="scPvBack">Number of Pivots Back</label>
+            <input id="scPvBack" class="sc-pv-input" type="number" min="1" max="50" value="15">
+          </div>
+          <label class="sc-pv-check">
+            <input type="radio" name="scPvSymbolMode" id="scPvSymMain" value="main" checked>
+            <span>Main chart symbol</span>
+          </label>
+          <div class="sc-pv-row">
+            <label class="sc-pv-check">
+              <input type="radio" name="scPvSymbolMode" id="scPvSymOther" value="other">
+              <span>Another symbol</span>
+            </label>
+            <input id="scPvOtherSymbol" class="sc-pv-input" type="text" placeholder="Contoh: IHSG" disabled>
+          </div>
+        </div>
+
+        <div class="sc-pv-panel" data-pv-panel="style" hidden>
+          <div class="sc-pv-row">
+            <label class="sc-pv-label" for="scPvColor">Line Color</label>
+            <input id="scPvColor" class="sc-pv-color" type="color" value="#ff9800">
+          </div>
+          <div class="sc-pv-row">
+            <label class="sc-pv-label" for="scPvLineWidth">Line Width</label>
+            <select id="scPvLineWidth" class="sc-pv-select">
+              <option value="1">1 px</option>
+              <option value="2">2 px</option>
+            </select>
+          </div>
+          <label class="sc-pv-check">
+            <input type="checkbox" id="scPvShowLabels" checked>
+            <span>Show labels (R4–S4)</span>
+          </label>
+          <div class="sc-pv-levels-grid">
+            <label class="sc-pv-check"><input type="checkbox" data-pv-level="r4" checked><span>R4</span></label>
+            <label class="sc-pv-check"><input type="checkbox" data-pv-level="r3" checked><span>R3</span></label>
+            <label class="sc-pv-check"><input type="checkbox" data-pv-level="r2" checked><span>R2</span></label>
+            <label class="sc-pv-check"><input type="checkbox" data-pv-level="r1" checked><span>R1</span></label>
+            <label class="sc-pv-check"><input type="checkbox" data-pv-level="p" checked><span>P</span></label>
+            <label class="sc-pv-check"><input type="checkbox" data-pv-level="s1" checked><span>S1</span></label>
+            <label class="sc-pv-check"><input type="checkbox" data-pv-level="s2" checked><span>S2</span></label>
+            <label class="sc-pv-check"><input type="checkbox" data-pv-level="s3" checked><span>S3</span></label>
+            <label class="sc-pv-check"><input type="checkbox" data-pv-level="s4" checked><span>S4</span></label>
+          </div>
+        </div>
+
+        <div class="sc-pv-panel" data-pv-panel="visibility" hidden>
+          <label class="sc-pv-check"><input type="checkbox" data-pv-vis="15m" checked><span>15m</span></label>
+          <label class="sc-pv-check"><input type="checkbox" data-pv-vis="1h" checked><span>1H</span></label>
+          <label class="sc-pv-check"><input type="checkbox" data-pv-vis="1d" checked><span>1D</span></label>
+          <label class="sc-pv-check"><input type="checkbox" data-pv-vis="1w" checked><span>1W</span></label>
+        </div>
+      </div>
+      <div class="sc-pv-foot">
+        <button type="button" id="scPivotDefaultsBtn" class="sc-pv-btn">Defaults</button>
+        <div class="sc-pv-foot-actions">
+          <button type="button" id="scPivotCancelBtn" class="sc-pv-btn">Cancel</button>
+          <button type="button" id="scPivotOkBtn" class="sc-pv-btn sc-pv-btn--primary">Ok</button>
+        </div>
+      </div>
+    </div>
+  </div>
 </body>
 </html>

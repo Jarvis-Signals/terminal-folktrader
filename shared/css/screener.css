@@ -1684,3 +1684,213 @@
   margin: 5px 4px;
   background: var(--border);
 }
+
+/* Pivot Settings Gear Button */
+.sc-ov-pivot-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.sc-ov-cfg-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+.sc-ov-cfg-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-main);
+  border-color: var(--border);
+}
+
+/* TradingView / Stockbit Pivots Settings Modal */
+.sc-pv-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1300;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(6, 10, 18, 0.62);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+.sc-pv-backdrop[hidden] {
+  display: none;
+}
+.sc-pv-modal {
+  width: min(390px, 100%);
+  max-height: calc(100vh - 32px);
+  display: flex;
+  flex-direction: column;
+  border-radius: 12px;
+  background: var(--bg-card, #1e1e1e);
+  border: 1px solid var(--border, #333);
+  color: var(--text-main, #f1f5f9);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+  font-size: 0.85rem;
+}
+.sc-pv-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px 10px;
+}
+.sc-pv-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+.sc-pv-close {
+  appearance: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  display: grid;
+  place-items: center;
+  font-size: 1.15rem;
+  cursor: pointer;
+}
+.sc-pv-close:hover {
+  background: var(--bg-hover);
+  color: var(--text-main);
+}
+.sc-pv-tabs {
+  display: flex;
+  gap: 20px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--border);
+}
+.sc-pv-tab {
+  appearance: none;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  padding: 8px 0 10px;
+  color: var(--text-muted);
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  margin-bottom: -1px;
+}
+.sc-pv-tab.active {
+  color: var(--text-main);
+  border-bottom-color: var(--text-main);
+}
+.sc-pv-body {
+  padding: 18px 20px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.sc-pv-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.sc-pv-panel[hidden] {
+  display: none;
+}
+.sc-pv-row {
+  display: grid;
+  grid-template-columns: 1fr 142px;
+  align-items: center;
+  gap: 12px;
+}
+.sc-pv-label {
+  color: var(--text-main);
+  font-size: 0.83rem;
+}
+.sc-pv-select,
+.sc-pv-input {
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--bg-card-inner, #141414);
+  color: var(--text-main);
+  font-size: 0.82rem;
+  font-family: inherit;
+}
+.sc-pv-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--text-main);
+  font-size: 0.83rem;
+  cursor: pointer;
+}
+.sc-pv-check input[type="checkbox"],
+.sc-pv-check input[type="radio"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--text-main);
+  cursor: pointer;
+}
+.sc-pv-levels-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px 12px;
+}
+.sc-pv-color {
+  width: 44px;
+  height: 30px;
+  padding: 2px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: transparent;
+  cursor: pointer;
+}
+.sc-pv-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--border);
+}
+.sc-pv-foot-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.sc-pv-btn {
+  appearance: none;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-main);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.sc-pv-btn:hover {
+  background: var(--bg-hover);
+}
+.sc-pv-btn--primary {
+  background: var(--text-main, #ffffff);
+  color: var(--bg-card, #111111);
+  border-color: transparent;
+}
+.sc-pv-btn--primary:hover {
+  opacity: 0.9;
+  background: var(--text-main, #ffffff);
+}
