@@ -6,6 +6,7 @@ import { showConfirmDialog } from './confirm-dialog.js';
 
 const MAX_IMAGES = 6; // per sekali simpan (batch Firestore maks 10 MiB)
 const MAX_DOC_BYTES = 1048576 - 4096; // batas dokumen Firestore 1 MiB dikurangi margin overhead
+const MAX_IMAGE_DATA_URL_BYTES = 950000; // selaras dengan firestore.rules: data.imageDataUrl.size() <= 950000
 const MAX_BATCH_BYTES = Math.floor(9.5 * 1024 * 1024); // batas batch 10 MiB dikurangi margin overhead
 const textEncoder = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
 const byteLength = (str) => {
@@ -51,6 +52,11 @@ async function writeEntries(ideaId, kind, note, images) {
   for (let idx = 0; idx < list.length; idx++) {
     const imageDataUrl = String(list[idx] || '');
     const noteText = idx ? '' : String(note || '');
+    if (imageDataUrl.length > MAX_IMAGE_DATA_URL_BYTES) {
+      const err = new Error(`Gambar ke-${idx + 1} melebihi batas 950 KB pada rules Firestore. Kurangi ukuran/kualitas gambar.`);
+      err.isValidationError = true;
+      throw err;
+    }
     const docBytes = byteLength(imageDataUrl) + byteLength(noteText) + baseOverhead;
     if (docBytes > MAX_DOC_BYTES) {
       const err = new Error(`Gambar ke-${idx + 1} melebihi batas 1 MiB Firestore. Kurangi ukuran/kualitas gambar.`);
@@ -281,6 +287,7 @@ function showError(ctx, retry) {
     retry();
   };
   btn.onclick = () => ctx.retry?.();
+  ctx.box.querySelectorAll('.mi-iu-error').forEach((n) => n.remove());
   ctx.box.prepend(notice);
   ctx.box.hidden = false;
 }

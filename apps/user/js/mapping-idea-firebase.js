@@ -22,19 +22,6 @@ export function isGlobalFirebaseConfigured() {
   return Boolean(c && c.apiKey && c.projectId && c.appId);
 }
 
-function maskAdminEmail(email) {
-  const raw = String(email || '').trim();
-  if (!raw || !raw.includes('@')) return 'admin';
-  const [local, domain] = raw.split('@');
-  const safeLocal = local.length <= 2
-    ? `${local.slice(0, 1)}***`
-    : `${local.slice(0, 2)}***`;
-  const dotIdx = domain.lastIndexOf('.');
-  const safeDomain = dotIdx > 0
-    ? `${domain.slice(0, 1)}***${domain.slice(dotIdx)}`
-    : `${domain.slice(0, 1)}***`;
-  return `${safeLocal}@${safeDomain}`;
-}
 
 function getSdkVersion() {
   return String(CONFIG.FIREBASE_SDK_VERSION || DEFAULT_SDK_VERSION).trim() || DEFAULT_SDK_VERSION;
@@ -106,18 +93,6 @@ export async function initGlobalIdeasAuth(onChange) {
   return activeAuthUnsub;
 }
 
-export async function signInGlobalIdeasAdmin(email, password) {
-  const { sdk, auth } = await ensureAuth();
-  const cred = await sdk.signInWithEmailAndPassword(auth, email, password);
-  cachedUser = cred.user || null;
-  return cachedUser;
-}
-
-export async function signOutGlobalIdeasAdmin() {
-  const { sdk, auth } = await ensureAuth();
-  await sdk.signOut(auth);
-  cachedUser = null;
-}
 
 const VALID_IDEA_STATUSES = new Set(['Active', 'Target Hit', 'Stoploss Hit', 'BE', 'Invalid']);
 
@@ -206,106 +181,3 @@ export function unsubscribeGlobalIdeas() {
   }
 }
 
-export async function createGlobalIdea(payload) {
-  const { sdk, db } = await ensureFirestore();
-  const now = Date.now();
-  const colRef = sdk.collection(db, getGlobalIdeasCollectionName());
-  const status = normalizeIdeaStatus(payload.status);
-  const isClosed = status !== 'Active';
-  const autoTrack = Boolean(payload.autoTrack) && String(payload.bias || 'Neutral') !== 'Neutral';
-  const yahooSymbol = String(payload.yahooSymbol || '').trim().toUpperCase();
-  const docData = {
-    title: String(payload.title || '').trim(),
-    description: String(payload.description || '').trim(),
-    category: String(payload.category || 'Crypto'),
-    ticker: String(payload.ticker || '').trim().toUpperCase(),
-    bias: String(payload.bias || 'Neutral'),
-    entry: String(payload.entry || '').trim(),
-    tp: String(payload.tp || '').trim(),
-    sl: String(payload.sl || '').trim(),
-    status,
-    outcomePrice: isClosed ? String(payload.outcomePrice || '').trim() : '',
-    outcomeNote: isClosed ? String(payload.outcomeNote || '').trim() : '',
-    outcomeSource: isClosed
-      ? (payload.outcomeSource === 'auto_confirmed' ? 'auto_confirmed' : 'manual')
-      : '',
-    closedAtMs: isClosed ? (normalizeNullableMs(payload.closedAtMs) || now) : null,
-    autoTrack,
-    yahooSymbol,
-    autoCheckFromMs: autoTrack ? (normalizeNullableMs(payload.autoCheckFromMs) || now) : null,
-    imageDataUrl: typeof payload.imageDataUrl === 'string' ? payload.imageDataUrl : '',
-    imageMeta: payload.imageMeta || null,
-    createdAtMs: now,
-    updatedAtMs: now,
-    authorEmail: maskAdminEmail(cachedUser?.email)
-  };
-  const ref = await sdk.addDoc(colRef, docData);
-  return { id: ref.id, ...docData };
-}
-
-export async function updateGlobalIdea(id, payload) {
-  const { sdk, db } = await ensureFirestore();
-  const ref = sdk.doc(db, getGlobalIdeasCollectionName(), String(id));
-  const now = Date.now();
-  const status = normalizeIdeaStatus(payload.status);
-  const isClosed = status !== 'Active';
-  const autoTrack = Boolean(payload.autoTrack) && String(payload.bias || 'Neutral') !== 'Neutral';
-  const yahooSymbol = String(payload.yahooSymbol || '').trim().toUpperCase();
-  const docData = {
-    title: String(payload.title || '').trim(),
-    description: String(payload.description || '').trim(),
-    category: String(payload.category || 'Crypto'),
-    ticker: String(payload.ticker || '').trim().toUpperCase(),
-    bias: String(payload.bias || 'Neutral'),
-    entry: String(payload.entry || '').trim(),
-    tp: String(payload.tp || '').trim(),
-    sl: String(payload.sl || '').trim(),
-    status,
-    outcomePrice: isClosed ? String(payload.outcomePrice || '').trim() : '',
-    outcomeNote: isClosed ? String(payload.outcomeNote || '').trim() : '',
-    outcomeSource: isClosed
-      ? (payload.outcomeSource === 'auto_confirmed' ? 'auto_confirmed' : 'manual')
-      : '',
-    closedAtMs: isClosed ? (normalizeNullableMs(payload.closedAtMs) || now) : null,
-    autoTrack,
-    yahooSymbol,
-    autoCheckFromMs: autoTrack ? (normalizeNullableMs(payload.autoCheckFromMs) || now) : null,
-    imageDataUrl: typeof payload.imageDataUrl === 'string' ? payload.imageDataUrl : '',
-    imageMeta: payload.imageMeta || null,
-    updatedAtMs: now
-  };
-  await sdk.updateDoc(ref, docData);
-  return { id: String(id), ...docData };
-}
-
-export async function updateGlobalIdeaOutcome(id, patch = {}) {
-  const { sdk, db } = await ensureFirestore();
-  const ref = sdk.doc(db, getGlobalIdeasCollectionName(), String(id));
-  const now = Date.now();
-  const status = normalizeIdeaStatus(patch.status);
-  const isClosed = status !== 'Active';
-  const docData = {
-    status,
-    outcomePrice: isClosed ? String(patch.outcomePrice || '').trim() : '',
-    outcomeNote: isClosed ? String(patch.outcomeNote || '').trim() : '',
-    outcomeSource: isClosed
-      ? (patch.outcomeSource === 'auto_confirmed' ? 'auto_confirmed' : 'manual')
-      : '',
-    closedAtMs: isClosed ? (normalizeNullableMs(patch.closedAtMs) || now) : null,
-    updatedAtMs: now
-  };
-  await sdk.updateDoc(ref, docData);
-  return { id: String(id), ...docData };
-}
-
-export async function deleteGlobalIdea(id) {
-  const { sdk, db } = await ensureFirestore();
-  const ref = sdk.doc(db, getGlobalIdeasCollectionName(), String(id));
-  const updates = await sdk.getDocs(sdk.collection(ref, 'updates'));
-  const refs = [...updates.docs.map((d) => d.ref), ref];
-  for (let i = 0; i < refs.length; i += 500) {
-    const batch = sdk.writeBatch(db);
-    refs.slice(i, i + 500).forEach((r) => batch.delete(r));
-    await batch.commit();
-  }
-}
