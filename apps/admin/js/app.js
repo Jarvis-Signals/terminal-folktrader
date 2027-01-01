@@ -8,6 +8,7 @@ import {
   getAdminUnauthorizedMessage
 } from './config.js';
 import {
+  IDR_PRICE_FORMAT,
   escapeHtml,
   safeUrl,
   parsePrice,
@@ -2978,9 +2979,6 @@ async function renderYahooChart() {
         timeVisible: isIntraday,
         secondsVisible: false
       },
-      localization: {
-        priceFormatter: (price) => String(Math.round(price))
-      },
       crosshair: {
         mode: LWC.CrosshairMode ? LWC.CrosshairMode.Normal : 0
       }
@@ -2995,7 +2993,7 @@ async function renderYahooChart() {
       priceScaleId: 'right',
       lastValueVisible: true,
       priceLineVisible: true,
-      priceFormat: { type: 'price', precision: 0, minMove: 1 }
+      priceFormat: cur === 'IDR' ? IDR_PRICE_FORMAT : { type: 'price', precision: 2, minMove: 0.01 }
     });
 
     const volumeSeries = chart.addSeries(LWC.HistogramSeries, {
@@ -6106,9 +6104,6 @@ async function captureChartShotForShare(snapshot, { showIndicators = true, visib
         timeVisible: Boolean(snapshot.isIntraday),
         secondsVisible: false
       },
-      localization: {
-        priceFormatter: (price) => String(Math.round(price))
-      },
       crosshair: {
         mode: LWC.CrosshairMode ? LWC.CrosshairMode.Normal : 0
       }
@@ -6123,7 +6118,7 @@ async function captureChartShotForShare(snapshot, { showIndicators = true, visib
       priceScaleId: 'right',
       lastValueVisible: true,
       priceLineVisible: true,
-      priceFormat: { type: 'price', precision: 0, minMove: 1 }
+      priceFormat: snapshot.currency === 'IDR' ? IDR_PRICE_FORMAT : { type: 'price', precision: 2, minMove: 0.01 }
     });
     candleSeries.setData(snapshot.candles);
 

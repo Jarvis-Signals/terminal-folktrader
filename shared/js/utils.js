@@ -4189,3 +4189,10 @@ export function normalizeRows(rows, options = {}) {
 
   return normalized;
 }
+
+// Seri harga saham IDR: tanpa desimal (sumbu, crosshair, dan label harga)
+export const IDR_PRICE_FORMAT = {
+  type: 'custom',
+  minMove: 1,
+  formatter: (price) => Math.round(price).toLocaleString('id-ID')
+};
