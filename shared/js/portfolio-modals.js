@@ -8,7 +8,7 @@
 (function () {
   if (window.FolkPortfolioUI && window.FolkPortfolioUI.__shareCardV2) return;
 
-  const fmt = (n) => Math.round(Number(n) || 0).toLocaleString('en-US');
+  const fmt = (n) => Math.round(Number(n) || 0).toLocaleString('id-ID');
   const fmtIDR = (n) => 'Rp ' + Math.round(Number(n) || 0).toLocaleString('id-ID');
 
   const SHARE_THEMES = [

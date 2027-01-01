@@ -71,10 +71,10 @@ export function formatPrice(num, fallback = '-', currency = '') {
   const cur = String(currency || '').toUpperCase();
   const isWholeCurrency = cur === 'IDR' || cur === 'JPY' || cur === 'KRW';
   if (isWholeCurrency || (Number.isInteger(num) && Math.abs(num) >= 100)) {
-    return Math.round(num).toLocaleString('en-US');
+    return Math.round(num).toLocaleString('id-ID');
   }
   const decimals = Math.abs(num) < 1 ? 4 : 2;
-  return num.toLocaleString('en-US', {
+  return num.toLocaleString('id-ID', {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals
   });
