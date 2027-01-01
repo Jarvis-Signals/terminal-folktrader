@@ -284,6 +284,95 @@ export function calcFisherSeries(candles, period = 9) {
   return out;
 }
 
+export function calcLimitedFisherSeries(candles, len = 9, top = 80, bot = 20) {
+  if (!Array.isArray(candles) || !Number.isFinite(len) || len < 1) return [];
+  const valid = candles.filter(
+    (c) =>
+      c &&
+      Number.isFinite(Number(c.high)) &&
+      Number.isFinite(Number(c.low))
+  );
+  if (valid.length < len) return [];
+
+  const hl2s = valid.map((c) => (Number(c.high) + Number(c.low)) / 2);
+  const absFish = [];
+  const fArr = [];
+  const out = [];
+
+  let value = 0;
+  let fish1 = 0;
+  let prevF = null;
+  let prevChange = null;
+  const buyHist = [];
+  const sellHist = [];
+
+  for (let i = 0; i < valid.length; i++) {
+    let hi = -Infinity;
+    let lo = Infinity;
+    const start = Math.max(0, i - len + 1);
+    for (let j = start; j <= i; j++) {
+      if (hl2s[j] > hi) hi = hl2s[j];
+      if (hl2s[j] < lo) lo = hl2s[j];
+    }
+    const range = hi - lo;
+    const normRaw = range === 0 ? 0 : (hl2s[i] - lo) / range - 0.5;
+    value = Math.max(-0.999, Math.min(0.999, 0.66 * normRaw + 0.67 * value));
+    const nextFish = 0.5 * Math.log((1 + value) / (1 - value)) + 0.5 * fish1;
+    fish1 = Number.isFinite(nextFish) ? nextFish : fish1;
+    absFish.push(Math.abs(fish1));
+
+    const m = i < len ? 1 : Math.min(i - len + 1, 500);
+    let wSum = 0;
+    let wDen = 0;
+    for (let k = 0; k < m; k++) {
+      const idx = i - k;
+      if (idx < 0) break;
+      const w = m - k;
+      wSum += absFish[idx] * w;
+      wDen += w;
+    }
+    const wma = wDen > 0 ? wSum / wDen : 0;
+    let f = 50;
+    if (wma > 0) {
+      const base = 1 + 1 / wma;
+      const pwr = Math.pow(base, fish1);
+      f = Number.isFinite(pwr) ? 100 - 100 / (pwr + 1) : (fish1 > 0 ? 100 : 0);
+    }
+    f = Math.max(0, Math.min(100, f));
+    fArr.push(f);
+
+    const change = prevF !== null ? f - prevF : null;
+    const rising = change !== null && prevChange !== null && prevChange <= 0 && change > 0;
+    const falling = change !== null && prevChange !== null && prevChange >= 0 && change < 0;
+
+    let buy = rising && f < bot;
+    let sell = falling && f > top;
+    for (let j = 1; j <= len; j++) {
+      if (i - j >= 0) {
+        if (buyHist[i - j]) buy = false;
+        if (sellHist[i - j]) sell = false;
+      }
+    }
+    buyHist.push(buy);
+    sellHist.push(sell);
+
+    if (prevF !== null) {
+      out.push({
+        time: valid[i].time,
+        fisher: roundNum(f, 2),
+        prev: roundNum(prevF, 2),
+        buy,
+        sell
+      });
+    }
+
+    prevChange = change;
+    prevF = f;
+  }
+  return out;
+}
+
+
 export function calcMACD(closes, fast = 12, slow = 26, signalPeriod = 9) {
   if (!Array.isArray(closes) || closes.length < slow + signalPeriod) return null;
   const emaFast = calcEMAArray(closes, fast);

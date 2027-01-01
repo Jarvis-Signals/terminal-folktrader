@@ -39,6 +39,7 @@ import {
   calcStochasticSeries,
   calcMACDSeries,
   calcFisherSeries,
+  calcLimitedFisherSeries,
   calcPivotPointsByType,
   summarizeForSnapshot,
   computeSnapshotStats,
@@ -1353,11 +1354,11 @@ function applyOscillatorPanes() {
   }
 
   if (osc.fisher) {
-    const data = calcFisherSeries(candles, 9);
+    const data = calcLimitedFisherSeries(candles, 9, 80, 20);
     if (data.length) {
       const fisherPriceFormat = { type: 'price', precision: 2, minMove: 0.01 };
       const fSeries = chartInstance.addSeries(chartLwc.LineSeries, {
-        color: '#2962ff',
+        color: '#2962FF',
         lineWidth: 2,
         priceLineVisible: false,
         priceFormat: fisherPriceFormat,
@@ -1365,11 +1366,9 @@ function applyOscillatorPanes() {
       }, paneIdx);
       fSeries.setData(data.map((d) => ({ time: d.time, value: d.fisher })));
       const guideLevels = [
-        { price: 1.5, color: 'rgba(239, 83, 80, 0.45)', style: chartLwc.LineStyle.Dashed },
-        { price: 0.75, color: 'rgba(138, 147, 162, 0.3)', style: chartLwc.LineStyle.Dotted },
-        { price: 0, color: 'rgba(138, 147, 162, 0.55)', style: chartLwc.LineStyle.Dashed },
-        { price: -0.75, color: 'rgba(138, 147, 162, 0.3)', style: chartLwc.LineStyle.Dotted },
-        { price: -1.5, color: 'rgba(38, 166, 154, 0.45)', style: chartLwc.LineStyle.Dashed }
+        { price: 80, color: 'rgba(138, 147, 162, 0.65)', style: chartLwc.LineStyle.Dashed },
+        { price: 50, color: '#E91E63', style: chartLwc.LineStyle.Solid },
+        { price: 20, color: 'rgba(138, 147, 162, 0.65)', style: chartLwc.LineStyle.Dashed }
       ];
       guideLevels.forEach((lvl) => {
         fSeries.createPriceLine({
@@ -1380,16 +1379,39 @@ function applyOscillatorPanes() {
           axisLabelVisible: false
         });
       });
+      const markers = [];
+      for (const d of data) {
+        if (d.buy) {
+          markers.push({
+            time: d.time,
+            position: 'belowBar',
+            color: '#22c55e',
+            shape: 'arrowUp',
+            text: 'Buy'
+          });
+        } else if (d.sell) {
+          markers.push({
+            time: d.time,
+            position: 'aboveBar',
+            color: '#ef4444',
+            shape: 'arrowDown',
+            text: 'Sell'
+          });
+        }
+      }
+      if (markers.length && typeof chartLwc.createSeriesMarkers === 'function') {
+        try { chartLwc.createSeriesMarkers(fSeries, markers); } catch {}
+      }
       oscSeriesList.push(fSeries);
 
       const tSeries = chartInstance.addSeries(chartLwc.LineSeries, {
-        color: '#ff6d00',
+        color: '#ff9800',
         lineWidth: 1.5,
         priceLineVisible: false,
         priceFormat: fisherPriceFormat,
-        title: 'Trigger'
+        title: 'Fisher (prev)'
       }, paneIdx);
-      tSeries.setData(data.map((d) => ({ time: d.time, value: d.trigger })));
+      tSeries.setData(data.map((d) => ({ time: d.time, value: d.prev })));
       oscSeriesList.push(tSeries);
       paneIdx += 1;
     }
