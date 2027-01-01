@@ -6,6 +6,9 @@
   <meta name="description" content="Portfolio Tracker IDX oleh Folk Trader Terminal — pantau posisi, rata-rata harga, Unrealized/Realized P&L, alokasi sektor, dan buat kartu share portofolio." />
   <meta name="theme-color" content="#12151b" id="themeColorMeta" />
   <meta name="color-scheme" content="dark light" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" href="./assets/logo.png" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
   <title>Portfolio Tracker IDX — Folk Trader</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -158,6 +161,7 @@
     document.addEventListener('input', (event) => {
       if (event.target.id !== 'tfTicker') return;
       const select = document.getElementById('tfSector');
+      if (!select) return;
       const sector = sectorOf(event.target.value);
       if (sector) select.value = sector;
       else if (select.disabled) select.value = 'Other';

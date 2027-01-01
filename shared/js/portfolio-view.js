@@ -415,7 +415,7 @@
           ticker: p.ticker,
           name: p.name,
           sector: p.sector,
-          logoUrl: state.stockInfo?.logoProxyUrl(p.ticker.slice(0, 4)),
+          logoUrl: state.stockInfo?.logoProxyUrl?.(p.ticker.slice(0, 4)),
           viewMode: state.viewMode,
           avgPrice: p.avgPrice,
           lastPrice: p.lastPrice,

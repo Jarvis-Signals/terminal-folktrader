@@ -46,7 +46,7 @@ const OPTIONAL_ASSETS = [
   './data/holidays/2026.json',
   './data/holidays/2027.json',
   // Portfolio (opsional)
-  './portfolio.html',
+  './portfolio',
   './css/portfolio.css',
   './js/portfolio-view.js',
   './js/portfolio-modals.js'
@@ -200,7 +200,7 @@ self.addEventListener('fetch', (event) => {
       normalizedPath.endsWith('/portfolio') ||
       normalizedPath.endsWith('/portfolio.html');
     const fallback = isPortfolioPage
-      ? './portfolio.html'
+      ? './portfolio'
       : isCalcPage
       ? './kalkulator'
       : isMappingPage

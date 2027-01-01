@@ -95,11 +95,15 @@ service cloud.firestore {
         allow read: if request.auth != null && request.auth.uid == uid;
         allow create: if request.auth != null
           && request.auth.uid == uid
+          && request.resource.data.ticker is string
+          && request.resource.data.ticker.size() > 0
+          && request.resource.data.ticker.size() <= 10
           && request.resource.data.type in ['BUY', 'SELL']
           && request.resource.data.lots is number
           && request.resource.data.lots > 0
           && request.resource.data.price is number
-          && request.resource.data.price > 0;
+          && request.resource.data.price > 0
+          && (!('feePct' in request.resource.data) || (request.resource.data.feePct is number && request.resource.data.feePct >= 0));
         allow delete: if request.auth != null && request.auth.uid == uid;
         // Transaksi tidak di-update agar histori Realized P&L tetap akurat
         allow update: if false;
