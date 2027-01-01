@@ -48,6 +48,15 @@ const TIMEFRAME_CONFIG = {
   '1w':  { label: '1W',  yahooInterval: '1wk', chartRange: '5y',  scanRange: '5y',  isIntraday: false }
 };
 
+const CHART_RANGE_CONFIG = {
+  ytd:   { label: 'YTD', chartRange: 'ytd', yahooInterval: '1d',  isIntraday: false },
+  '1y':  { label: '1Y',  chartRange: '1y',  yahooInterval: '1d',  isIntraday: false },
+  '2y':  { label: '2Y',  chartRange: '2y',  yahooInterval: '1d',  isIntraday: false },
+  '5y':  { label: '5Y',  chartRange: '5y',  yahooInterval: '1wk', isIntraday: false },
+  '10y': { label: '10Y', yearsBack: 10,     yahooInterval: '1wk', isIntraday: false },
+  max:   { label: 'MAX', chartRange: 'max', yahooInterval: '1wk', isIntraday: false }
+};
+
 const OVERLAY_COLORS = {
   ema20: '#38bdf8',
   sma50: '#f59e0b',
@@ -128,6 +137,7 @@ const state = {
   universe: 'lq45',
   snapTf: '1d',
   chartTf: '1d',
+  chartRange: '',
   universeConfig: null,
   snapshot: null,
   search: '',
@@ -415,7 +425,10 @@ function syncSegmentedButtons() {
     btn.classList.toggle('active', btn.dataset.snapTf === state.snapTf);
   });
   document.querySelectorAll('[data-chart-tf]').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.chartTf === state.chartTf);
+    btn.classList.toggle('active', !state.chartRange && btn.dataset.chartTf === state.chartTf);
+  });
+  document.querySelectorAll('[data-chart-range]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.chartRange === state.chartRange);
   });
   document.querySelectorAll('[data-view]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.view === state.viewMode);
@@ -1318,15 +1331,24 @@ async function loadTickerChart(ticker, { scrollToChart = false } = {}) {
     return;
   }
 
-  const tfCfg = TIMEFRAME_CONFIG[state.chartTf] || TIMEFRAME_CONFIG['1d'];
+  const rangeCfg = state.chartRange ? CHART_RANGE_CONFIG[state.chartRange] : null;
+  const tfCfg = rangeCfg || TIMEFRAME_CONFIG[state.chartTf] || TIMEFRAME_CONFIG['1d'];
   showChartOverlayMessage(`Memuat chart ${code} (${tfCfg.label})...`);
   if (dom.chartMeta) dom.chartMeta.textContent = `Memuat data (${tfCfg.label})...`;
 
   try {
-    const res = await fetchYahooChart(toYahooIdxSymbol(code), {
-      range: tfCfg.chartRange,
-      interval: tfCfg.yahooInterval
-    });
+    let fetchOpts = { range: tfCfg.chartRange, interval: tfCfg.yahooInterval };
+    if (tfCfg.yearsBack) {
+      const now = new Date();
+      const start = new Date(now);
+      start.setFullYear(now.getFullYear() - tfCfg.yearsBack);
+      fetchOpts = {
+        period1: Math.floor(start.getTime() / 1000),
+        period2: Math.floor(now.getTime() / 1000),
+        interval: tfCfg.yahooInterval
+      };
+    }
+    const res = await fetchYahooChart(toYahooIdxSymbol(code), fetchOpts);
     if (seq !== state.chartReqSeq) return; // stale request
     const candles = mergeCandlesWithVolume(res?.candles, res?.volume);
     if (!candles.length) {
@@ -1487,6 +1509,7 @@ function bindEvents() {
       if (!next || next === state.snapTf) return;
       state.snapTf = next;
       state.chartTf = next;
+      state.chartRange = '';
       syncSegmentedButtons();
       subscribeCurrentSnapshot();
       if (state.selectedTicker) loadTickerChart(state.selectedTicker);
@@ -1496,8 +1519,19 @@ function bindEvents() {
   document.querySelectorAll('[data-chart-tf]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const next = btn.dataset.chartTf;
-      if (!next || next === state.chartTf) return;
+      if (!next || (next === state.chartTf && !state.chartRange)) return;
       state.chartTf = next;
+      state.chartRange = '';
+      syncSegmentedButtons();
+      if (state.selectedTicker) loadTickerChart(state.selectedTicker);
+    });
+  });
+
+  document.querySelectorAll('[data-chart-range]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const next = btn.dataset.chartRange;
+      if (!next || next === state.chartRange) return;
+      state.chartRange = next;
       syncSegmentedButtons();
       if (state.selectedTicker) loadTickerChart(state.selectedTicker);
     });
