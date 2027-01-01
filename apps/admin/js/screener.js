@@ -502,6 +502,7 @@ function syncSegmentedButtons() {
   document.querySelectorAll('[data-view]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.view === state.viewMode);
   });
+  initHorizontalScrollRows();
   initPivotSettingsModal();
 
   document.querySelectorAll('[data-ov]').forEach((btn) => {
@@ -1069,6 +1070,62 @@ function savePivotSettings(cfg) {
 }
 
 let pivotSettings = loadPivotSettings();
+
+
+function initHorizontalScrollRows() {
+  document.querySelectorAll('.sc-tf-row').forEach((row) => {
+    if (row.dataset.hscrollBound === '1') return;
+    row.dataset.hscrollBound = '1';
+
+    let isDown = false;
+    let dragged = false;
+    let startX = 0;
+    let startScrollLeft = 0;
+
+    row.addEventListener('wheel', (e) => {
+      if (row.scrollWidth <= row.clientWidth) return;
+      if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+        row.scrollLeft += e.deltaY;
+        e.preventDefault();
+      }
+    }, { passive: false });
+
+    row.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'mouse' || e.button !== 0) return;
+      isDown = true;
+      dragged = false;
+      startX = e.clientX;
+      startScrollLeft = row.scrollLeft;
+      row.classList.add('is-dragging');
+    });
+
+    row.addEventListener('pointermove', (e) => {
+      if (!isDown) return;
+      const dx = e.clientX - startX;
+      if (Math.abs(dx) > 4) dragged = true;
+      if (dragged) {
+        row.scrollLeft = startScrollLeft - dx;
+      }
+    });
+
+    const endDrag = () => {
+      if (!isDown) return;
+      isDown = false;
+      row.classList.remove('is-dragging');
+    };
+    row.addEventListener('pointerup', endDrag);
+    row.addEventListener('pointercancel', endDrag);
+    row.addEventListener('pointerleave', endDrag);
+
+    row.addEventListener('click', (e) => {
+      if (dragged) {
+        e.preventDefault();
+        e.stopPropagation();
+        dragged = false;
+      }
+    }, true);
+  });
+}
 
 function initPivotSettingsModal() {
   const openBtn = $('scPivotCfgBtn');
