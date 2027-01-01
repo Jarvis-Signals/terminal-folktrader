@@ -253,7 +253,7 @@ function setStatus(msg) {
 }
 
 function applyAppVersion() {
-  const label = `v${String(CONFIG.APP_VERSION || '1.2.0').replace(/^v/i, '')}`;
+  const label = `v${String(CONFIG.APP_VERSION || '1.5.6').replace(/^v/i, '')}`;
   document.querySelectorAll('[data-app-version]').forEach((el) => {
     el.textContent = label;
   });
@@ -1243,6 +1243,7 @@ async function renderCandlestickChart(candles, isIntraday) {
       },
       grid: { vertLines: { color: colors.grid }, horzLines: { color: colors.grid } },
       crosshair: { mode: LWC.CrosshairMode.Normal },
+      localization: { priceFormatter: (price) => String(Math.round(price)) },
       rightPriceScale: { borderColor: colors.border, minimumWidth: CHART_PRICE_SCALE_MIN_WIDTH },
       timeScale: { borderColor: colors.border, timeVisible: isIntraday, secondsVisible: false },
       handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: true },
@@ -1254,7 +1255,8 @@ async function renderCandlestickChart(candles, isIntraday) {
       downColor: '#f04444',
       borderVisible: false,
       wickUpColor: '#00c875',
-      wickDownColor: '#f04444'
+      wickDownColor: '#f04444',
+      priceFormat: { type: 'price', precision: 0, minMove: 1 }
     });
 
     volumeSeries = chartInstance.addSeries(LWC.HistogramSeries, {

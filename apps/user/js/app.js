@@ -16,6 +16,7 @@ import {
   normalizeSignalStatus,
   getStatusBadgeClass,
   getSignalTargets,
+  getHighestTarget,
   getSignalBuys,
   calcAveragePrice,
   getSignalKey,
@@ -32,6 +33,7 @@ import {
   sortActiveSignalEntries,
   getSignalMonthKeyWIB,
   formatMonthKeyLabel,
+  formatMonthKeyShortLabel,
   DEFAULT_STALE_SIGNAL_DAYS,
   getIdxMarketStatus,
   getIdxSessionScheduleInfo,
@@ -2890,6 +2892,9 @@ async function renderYahooChart() {
         timeVisible: isIntraday,
         secondsVisible: false
       },
+      localization: {
+        priceFormatter: (price) => String(Math.round(price))
+      },
       crosshair: {
         mode: LWC.CrosshairMode ? LWC.CrosshairMode.Normal : 0
       }
@@ -2903,7 +2908,8 @@ async function renderYahooChart() {
       wickDownColor: '#ef4444',
       priceScaleId: 'right',
       lastValueVisible: true,
-      priceLineVisible: true
+      priceLineVisible: true,
+      priceFormat: { type: 'price', precision: 0, minMove: 1 }
     });
 
     const volumeSeries = chart.addSeries(LWC.HistogramSeries, {
@@ -5815,6 +5821,9 @@ async function captureChartShotForShare(snapshot, { showIndicators = true, visib
         timeVisible: Boolean(snapshot.isIntraday),
         secondsVisible: false
       },
+      localization: {
+        priceFormatter: (price) => String(Math.round(price))
+      },
       crosshair: {
         mode: LWC.CrosshairMode ? LWC.CrosshairMode.Normal : 0
       }
@@ -5828,7 +5837,8 @@ async function captureChartShotForShare(snapshot, { showIndicators = true, visib
       wickDownColor: '#ef4444',
       priceScaleId: 'right',
       lastValueVisible: true,
-      priceLineVisible: true
+      priceLineVisible: true,
+      priceFormat: { type: 'price', precision: 0, minMove: 1 }
     });
     candleSeries.setData(snapshot.candles);
 
