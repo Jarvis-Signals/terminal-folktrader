@@ -5,8 +5,8 @@
  *
  * Cara menjalankan:
  *   node --test test_hitat_v2.mjs
- *   ZIP_PATH=terminal-folktrader-v1.5.6-hitat-v2.zip node --test test_hitat_v2.mjs
- *   node test_hitat_v2.mjs terminal-folktrader-v1.5.6-hitat-v2.zip
+ *   ZIP_PATH=terminal-folktrader-v1.2.0-hitat-v2.zip node --test test_hitat_v2.mjs
+ *   node test_hitat_v2.mjs terminal-folktrader-v1.2.0-hitat-v2.zip
  */
 
 import { describe, it, after } from 'node:test';
@@ -18,10 +18,10 @@ import zlib from 'node:zlib';
 import { pathToFileURL } from 'node:url';
 
 const DEFAULT_ZIP_CANDIDATES = [
-  'terminal-folktrader-v1.5.6-hitat-v2.zip',
-  'terminal-folktrader-v1.5.6-chart-patched-v2-hitat-v2.zip',
-  'terminal-folktrader-v1.5.6-patched-v2-hitat-v2.zip',
-  'terminal-folktrader-v1.5.6-chart-patched-v2.zip'
+  'terminal-folktrader-v1.2.0-hitat-v2.zip',
+  'terminal-folktrader-v1.2.0-chart-patched-v2-hitat-v2.zip',
+  'terminal-folktrader-v1.2.0-patched-v2-hitat-v2.zip',
+  'terminal-folktrader-v1.2.0-chart-patched-v2.zip'
 ];
 
 const WIB_OFFSET = 7 * 3600;

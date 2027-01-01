@@ -1,4 +1,4 @@
-# Daily Trading Ideas — Folk Trader v1.5.6 (Firebase Edition — ADMIN)
+# Daily Trading Ideas — Folk Trader v1.2.0 (Firebase Edition — ADMIN)
 
 Konfigurasi **Cloud Firestore + Firebase Auth** sudah terhubung ke project **`dti-folk-trader-72ee9`**.
 
@@ -11,8 +11,8 @@ Konfigurasi **Cloud Firestore + Firebase Auth** sudah terhubung ke project **`dt
 - `USER_APP_URL`: `'https://dashboard.folktrader.my.id'` (dipakai share plan & Mapping Idea; kosong = otomatis ubah sub-path `/admin/` → `/`; wajib diisi jika User & Admin beda domain)
 - `SHEET_WEBAPP_URL`: `dipertahankan sementara untuk migrasi`
 - `SHEET_ID`: `dipertahankan sementara untuk migrasi`
-- Versi aplikasi: `CONFIG.APP_VERSION = '1.5.6'`
-- Service Worker cache: `'dti-shell-v1.5.6'` (dengan `'./js/firebase-client.js'` di `CORE_ASSETS`)
+- Versi aplikasi: `CONFIG.APP_VERSION = '1.2.0'`
+- Service Worker cache: `'dti-shell-v1.2.0'` (dengan `'./js/firebase-client.js'` di `CORE_ASSETS`)
 
 
 ## Pembaruan v1.3.0 (Mapping Idea TP/SL + Auto-Cek Per Ide)
@@ -65,10 +65,10 @@ Jangan buka `index.html` lewat `file://`. Jalankan lewat server HTTP lokal, misa
 - **`css/styles.css`**: Style `.idea-card--bep`, `.bep-banner`, `.winrate-bar-bep`, `.legend-dot.is-bep`, `.ladder-dot.is-bep`, `.ladder-marker--bep` (`height: 15px`), `.auto-bep-check.is-disabled`, `.form-hint`.
 - **`sw.js`**: Menaikkan `CACHE_NAME` ke `dti-shell-v48`.
 
-## Pembaruan v1.5.6
+## Pembaruan v1.2.0
 - Menambahkan deteksi otomatis hari libur nasional & cuti bersama BEI dengan skema *hybrid* JSON tahunan (`shared/js/idx-holidays.js` + `shared/data/holidays/2023–2027.json`).
 
 ## Pembaruan v1.4.0
 - Nama PWA saat instalasi diubah menjadi **`Dashboard FTA`** (`manifest.webmanifest`, `apple-mobile-web-app-title`, `application-name`).
 - Pembaruan PWA kini sepenuhnya **manual** (menghapus auto `skipWaiting()` di `sw.js`, reload hanya setelah tombol **Muat Ulang** ditekan, serta integrasi banner update + tombol **Cek Update** di `index`, `kalkulator`, dan `mappingidea`).
-- `CONFIG.APP_VERSION`: `'1.3.1'`, `CACHE_NAME`: `'dti-shell-v1.5.6'`, `CONFIG.DISCLAIMER_VERSION`: tetap `'1.0'`.
+- `CONFIG.APP_VERSION`: `'1.2.0'`, `CACHE_NAME`: `'dti-shell-v1.2.0'`, `CONFIG.DISCLAIMER_VERSION`: tetap `'1.0'`.

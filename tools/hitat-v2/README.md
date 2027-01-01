@@ -1,8 +1,8 @@
 # Folktrader HitAt v2 — Patch & Unit Test Toolkit
 
-Paket ini berisi seluruh skrip patch 2-tahap akurasi `HitAt` (`1m -> 5m -> 15m -> 1d` + `HitAtSource`) beserta 3 suite pengujian unit Node.js *zero-dependency* untuk arsip `terminal-folktrader-v1.5.6-chart-patched-v2.zip`.
+Paket ini berisi seluruh skrip patch 2-tahap akurasi `HitAt` (`1m -> 5m -> 15m -> 1d` + `HitAtSource`) beserta 3 suite pengujian unit Node.js *zero-dependency* untuk arsip `terminal-folktrader-v1.2.0-chart-patched-v2.zip`.
 
-> **Catatan:** Arsip kode sumber aplikasi `terminal-folktrader-v1.5.6-chart-patched-v2.zip` tidak disertakan di paket ini. Letakkan file tersebut di folder yang sama (atau berikan path-nya melalui argumen/`ZIP_PATH`).
+> **Catatan:** Arsip kode sumber aplikasi `terminal-folktrader-v1.2.0-chart-patched-v2.zip` tidak disertakan di paket ini. Letakkan file tersebut di folder yang sama (atau berikan path-nya melalui argumen/`ZIP_PATH`).
 
 ## Isi Paket
 
@@ -29,19 +29,19 @@ cd folktrader-hitat-v2
 
 ### 2. Jalankan sekaligus (dry-run + patch + 3 suite tes)
 ```bash
-./run_all_hitat_tests.sh /path/ke/terminal-folktrader-v1.5.6-chart-patched-v2.zip terminal-folktrader-v1.5.6-hitat-v2.zip
+./run_all_hitat_tests.sh /path/ke/terminal-folktrader-v1.2.0-chart-patched-v2.zip terminal-folktrader-v1.2.0-hitat-v2.zip
 ```
 
 ### 3. Atau jalankan per langkah
 ```bash
 # Inspeksi diff tanpa menulis file
-python3 patch_hitat_v2.py --zip terminal-folktrader-v1.5.6-chart-patched-v2.zip --dry-run --check-syntax
+python3 patch_hitat_v2.py --zip terminal-folktrader-v1.2.0-chart-patched-v2.zip --dry-run --check-syntax
 
 # Terapkan patch
-python3 patch_hitat_v2.py --zip terminal-folktrader-v1.5.6-chart-patched-v2.zip --out terminal-folktrader-v1.5.6-hitat-v2.zip --check-syntax
+python3 patch_hitat_v2.py --zip terminal-folktrader-v1.2.0-chart-patched-v2.zip --out terminal-folktrader-v1.2.0-hitat-v2.zip --check-syntax
 
 # Jalankan seluruh 3 suite tes
-ZIP_PATH=terminal-folktrader-v1.5.6-hitat-v2.zip node --test test_hitat_v2.mjs test_hitat_fetch_v2.mjs test_hitat_firebase_v2.mjs
+ZIP_PATH=terminal-folktrader-v1.2.0-hitat-v2.zip node --test test_hitat_v2.mjs test_hitat_fetch_v2.mjs test_hitat_firebase_v2.mjs
 ```
 
 ## Push ke GitHub
@@ -61,7 +61,7 @@ git push -u origin main
 2. Ekstrak ke folder repo lokal yang bersih:
    ```bash
    mkdir terminal-folktrader-repo && cd terminal-folktrader-repo
-   unzip ../terminal-folktrader-v1.5.6-hitat-v2.zip
+   unzip ../terminal-folktrader-v1.2.0-hitat-v2.zip
    ```
 3. Salin `.gitignore` (dan opsional `patch_hitat_v2.py`, `test_hitat_*.mjs`, `run_all_hitat_tests.sh`, `.github/`).
 4. **Periksa kredensial/konfigurasi sensitif** (seperti `config.js` atau `.env`) sebelum repo dibuat publik.

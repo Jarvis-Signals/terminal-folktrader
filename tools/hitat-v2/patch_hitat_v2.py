@@ -2,7 +2,7 @@
 """
 patch_hitat_v2.py
 Menerapkan patch 2-tahap akurasi HitAt (1m -> 5m -> 15m -> 1d + HitAtSource)
-dan 5 perbaikan celah ke arsip terminal-folktrader-v1.5.6.
+dan 5 perbaikan celah ke arsip terminal-folktrader-v1.2.0.
 
 Contoh penggunaan:
   # 1. Dry-run + tampilkan diff (tidak menulis file output)
@@ -12,7 +12,7 @@ Contoh penggunaan:
   python3 patch_hitat_v2.py --dry-run > hitat_v2.diff
 
   # 3. Terapkan patch + cek sintaks JS (jika node tersedia)
-  python3 patch_hitat_v2.py --out terminal-folktrader-v1.5.6-hitat-v2.zip --check-syntax
+  python3 patch_hitat_v2.py --out terminal-folktrader-v1.2.0-hitat-v2.zip --check-syntax
 """
 
 from __future__ import annotations
@@ -32,10 +32,10 @@ from typing import List, Optional, Tuple
 
 
 DEFAULT_ZIP_CANDIDATES = [
-    "terminal-folktrader-v1.5.6-hitat-v2-github-ready.zip",
-    "terminal-folktrader-v1.5.6-chart-patched-v2.zip",
-    "terminal-folktrader-v1.5.6-patched-v2.zip",
-    "terminal-folktrader-v1.5.6.zip",
+    "terminal-folktrader-v1.2.0-hitat-v2-github-ready.zip",
+    "terminal-folktrader-v1.2.0-chart-patched-v2.zip",
+    "terminal-folktrader-v1.2.0-patched-v2.zip",
+    "terminal-folktrader-v1.2.0.zip",
 ]
 
 

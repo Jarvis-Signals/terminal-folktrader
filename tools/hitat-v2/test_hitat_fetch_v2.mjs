@@ -7,7 +7,7 @@
  *
  * Cara menjalankan:
  *   node --test test_hitat_fetch_v2.mjs
- *   ZIP_PATH=terminal-folktrader-v1.5.6-hitat-v2.zip node --test test_hitat_fetch_v2.mjs
+ *   ZIP_PATH=terminal-folktrader-v1.2.0-hitat-v2.zip node --test test_hitat_fetch_v2.mjs
  *   node --test test_hitat_v2.mjs test_hitat_fetch_v2.mjs
  */
 
@@ -21,10 +21,10 @@ import zlib from 'node:zlib';
 import { pathToFileURL } from 'node:url';
 
 const DEFAULT_ZIP_CANDIDATES = [
-  'terminal-folktrader-v1.5.6-hitat-v2.zip',
-  'terminal-folktrader-v1.5.6-chart-patched-v2-hitat-v2.zip',
-  'terminal-folktrader-v1.5.6-patched-v2-hitat-v2.zip',
-  'terminal-folktrader-v1.5.6-chart-patched-v2.zip'
+  'terminal-folktrader-v1.2.0-hitat-v2.zip',
+  'terminal-folktrader-v1.2.0-chart-patched-v2-hitat-v2.zip',
+  'terminal-folktrader-v1.2.0-patched-v2-hitat-v2.zip',
+  'terminal-folktrader-v1.2.0-chart-patched-v2.zip'
 ];
 
 const MOCK_PROXY_URL = 'https://mock-yahoo-proxy.workers.dev';

@@ -253,7 +253,7 @@ function setStatus(msg) {
 }
 
 function applyAppVersion() {
-  const label = `v${String(CONFIG.APP_VERSION || '1.5.6').replace(/^v/i, '')}`;
+  const label = `v${String(CONFIG.APP_VERSION || '1.2.0').replace(/^v/i, '')}`;
   document.querySelectorAll('[data-app-version]').forEach((el) => {
     el.textContent = label;
   });
