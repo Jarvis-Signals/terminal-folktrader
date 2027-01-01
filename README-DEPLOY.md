@@ -43,11 +43,3 @@ Dokumen ini merangkum perubahan utama hingga **v1.2.0** dan langkah deploy untuk
    Salin isi terbaru `shared/worker/yahoo-proxy.js` ke Cloudflare Worker Anda (`dti-yahoo-proxy`) lalu klik **Deploy** agar timeout, retry `403/429/5xx`, validasi `period1`/`period2`, dan cek `Content-Type` JSON aktif.
 4. **Refresh PWA**
    Lakukan *hard refresh* (`Ctrl+F5`) atau tekan tombol **Cek Update → Muat Ulang** di footer aplikasi. Pastikan domain Admin terdaftar di **Firebase Auth → Authorized domains**.
-
-## Riwayat Singkat Versi Sebelumnya
-* **v1.3.1:** Nama PWA **`Folk Trader Application`** (User) / **`Dashboard FTA`** (Admin) dan pembaruan Service Worker manual tanpa auto-reload.
-* **v1.3.0:** Update status TP/SL manual pada **Mapping Idea** serta opsi `Auto-Cek TP/SL` per ide (mode konfirmasi Admin).
-* **v1.2.0:** Clean URL tanpa `.html` (`./`, `./kalkulator`, `./mappingidea`, `./screener`).
-* **v1.1.0:** Popup **Disclaimer** otomatis & tombol akses ulang di footer/header.
-* **v1.0.0:** Sumber tunggal `CONFIG.APP_VERSION` dan footer seragam di seluruh halaman.
-* **v32.x:** Fondasi sinyal IDX/global, **AutoBEP / Trailing Breakeven**, **Multi-Buy**, **Portfolio Heat**, **R-Multiple & Rekap Bulanan**, **Sinyal Pribadi Lokal** (User), serta revamp UI **Mapping Idea** & **Login Admin Firebase**.
