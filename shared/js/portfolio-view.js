@@ -172,9 +172,83 @@
     render();
   }
 
-  // Sektor emiten yang terdaftar selalu mengikuti data proyek
+  const SECTOR_CACHE_KEY = "dti_pf_yahoo_sectors_v1";
+  const SECTOR_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+  const YAHOO_SECTOR_MAP = {
+    "financial services": "Keuangan",
+    "financial": "Keuangan",
+    "energy": "Energi",
+    "basic materials": "Barang Baku",
+    "industrials": "Industri",
+    "consumer defensive": "Consumer",
+    "consumer cyclical": "Consumer",
+    "healthcare": "Kesehatan",
+    "real estate": "Properti",
+    "technology": "Teknologi",
+    "communication services": "Infrastruktur",
+    "utilities": "Infrastruktur"
+  };
+
+  function normalizeYahooSector(raw) {
+    const clean = String(raw || "").trim();
+    if (!clean) return "";
+    return YAHOO_SECTOR_MAP[clean.toLowerCase()] || clean;
+  }
+
+  function loadSectorCache() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(SECTOR_CACHE_KEY) || "{}");
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function saveSectorCache(cache) {
+    try { localStorage.setItem(SECTOR_CACHE_KEY, JSON.stringify(cache)); } catch {}
+  }
+
+  // Sektor emiten mengikuti cache Yahoo Finance (quoteSummary) -> fallback IDX universe -> sektor lama
   function applySectors() {
-    state.positions.forEach((p) => { p.sector = state.stockInfo?.sectorOf(p.ticker) || p.sector; });
+    const cache = loadSectorCache();
+    state.positions.forEach((p) => {
+      const cached = cache[p.ticker];
+      const yahooSec = cached && cached.sector ? normalizeYahooSector(cached.sector) : "";
+      p.sector = yahooSec || state.stockInfo?.sectorOf(p.ticker) || p.sector;
+    });
+  }
+
+  async function refreshYahooSectors() {
+    const fetchSummary = state.stockInfo?.fetchSummary;
+    if (typeof fetchSummary !== "function" || !state.positions.length) return false;
+    const cache = loadSectorCache();
+    const now = Date.now();
+    const stale = state.positions.filter((p) => {
+      const entry = cache[p.ticker];
+      return !entry || !entry.sector || (now - (entry.ts || 0)) > SECTOR_CACHE_TTL_MS;
+    });
+    if (!stale.length) return false;
+    let updated = false;
+    await Promise.all(
+      stale.map(async (p) => {
+        try {
+          const data = await fetchSummary(`${p.ticker}.JK`);
+          const rawSec = data?.assetProfile?.sector || "";
+          const mapped = normalizeYahooSector(rawSec);
+          if (mapped) {
+            cache[p.ticker] = { sector: mapped, ts: now };
+            if (p.sector !== mapped) {
+              p.sector = mapped;
+              updated = true;
+            }
+          }
+        } catch {
+          // Biarkan fallback IDX universe / sektor yang ada
+        }
+      })
+    );
+    saveSectorCache(cache);
+    return updated;
   }
 
   // Inisial tampil bila logo gagal dimuat
@@ -218,6 +292,7 @@
     state.priceStatus = failed.length
       ? `Harga gagal diperbarui: ${failed.join(", ")}`
       : `Harga ${time} (Yahoo, bisa delay)`;
+    await refreshYahooSectors();
     saveLocalData();
     render();
   }

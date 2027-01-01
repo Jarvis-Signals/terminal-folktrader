@@ -99,7 +99,7 @@
         </span>
         <span class="footer-credit">Powered <strong>Folk Trader</strong> <span>2026</span><script>document.currentScript.previousElementSibling.textContent = new Date().getFullYear();</script></span>
         <span class="footer-sep-dot" aria-hidden="true">·</span>
-        <span class="footer-version" data-app-version title="Versi aplikasi">v1.2.0</span>
+        <span class="footer-version" data-app-version title="Versi aplikasi">v1.5.6</span>
         <span class="footer-sep-dot" aria-hidden="true">·</span>
         <button type="button" class="footer-disclaimer-btn" data-open-disclaimer>Disclaimer</button>
         <span class="footer-sep-dot" aria-hidden="true">·</span>
@@ -151,13 +151,13 @@
   <script src="./js/portfolio-view.js" defer></script>
   <script type="module">
     // Module berjalan sesudah script defer di atas
-    import { fetchYahooQuote, buildStockbitLogoProxyUrl } from './js/api.js';
+    import { fetchYahooQuote, fetchYahooSummary, buildStockbitLogoProxyUrl } from './js/api.js';
     window.FolkPortfolioView.setQuoteSource(fetchYahooQuote);
 
     // Sektor otomatis mengikuti ticker yang diketik
     import { IDX_STOCK_META_MAP } from './js/idx-universe.js';
     const sectorOf = (ticker) => IDX_STOCK_META_MAP.get(String(ticker).trim().toUpperCase().slice(0, 4))?.sector || '';
-    window.FolkPortfolioView.setStockInfo({ sectorOf, logoProxyUrl: buildStockbitLogoProxyUrl });
+    window.FolkPortfolioView.setStockInfo({ sectorOf, logoProxyUrl: buildStockbitLogoProxyUrl, fetchSummary: fetchYahooSummary });
     document.addEventListener('input', (event) => {
       if (event.target.id !== 'tfTicker') return;
       const select = document.getElementById('tfSector');
