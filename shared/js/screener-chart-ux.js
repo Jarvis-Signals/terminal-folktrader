@@ -3,24 +3,33 @@
  * - Geser bebas vertikal & horizontal (auto-scale otomatis nonaktif saat ditarik vertikal)
  * - Deteksi drag & double-click sumbu harga kanan
  * - Klik-kanan context menu (Reset chart view, Copy price, Auto-scale, Muat ulang)
- * - Tombol mengambang Reset view & pintasan Alt+R
+ * - Gap kanan responsif standar TradingView & pintasan Alt+R
  */
+
+function getResponsiveRightOffset(width) {
+  const w = Number(width) || 0;
+  if (w > 0 && w < 480) return 4;
+  if (w > 0 && w < 900) return 6;
+  return 8;
+}
 
 function formatDisplayPrice(val) {
   const num = Number(val);
   if (!Number.isFinite(num)) return '-';
-  const rounded = Math.round(num);
-  return (rounded === 0 ? 0 : rounded).toLocaleString('id-ID', {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0
+  const safeNum = Math.abs(num) < 0.005 ? 0 : num;
+  const isWhole = Math.abs(safeNum - Math.round(safeNum)) < 0.005;
+  return safeNum.toLocaleString('id-ID', {
+    minimumFractionDigits: isWhole ? 0 : 2,
+    maximumFractionDigits: isWhole ? 0 : 2
   });
 }
 
 function formatCopyPrice(val) {
   const num = Number(val);
   if (!Number.isFinite(num)) return '';
-  const rounded = Math.round(num);
-  return String(rounded === 0 ? 0 : rounded);
+  return Math.abs(num - Math.round(num)) < 0.005
+    ? String(Math.round(num))
+    : num.toFixed(2);
 }
 
 async function copyTextSafe(text) {
@@ -122,12 +131,6 @@ export function createChartInteractionController({
     return 1;
   }
 
-  function positionResetBtn() {
-    if (!resetBtn) return;
-    const psW = getPriceScaleWidth();
-    resetBtn.style.right = `${Math.max(92, Math.ceil(psW) + 8)}px`;
-  }
-
   function setAutoScale(enabled) {
     const ps = getPriceScale();
     autoScaleOn = Boolean(enabled);
@@ -145,10 +148,6 @@ export function createChartInteractionController({
 
   function setViewModified(modified) {
     viewModified = Boolean(modified);
-    if (resetBtn) {
-      if (viewModified) positionResetBtn();
-      resetBtn.hidden = !viewModified;
-    }
   }
 
   function isMenuOpen() {
@@ -171,6 +170,8 @@ export function createChartInteractionController({
     setAutoScale(true);
     if (chart) {
       try {
+        const ro = getResponsiveRightOffset(mount?.clientWidth || window.innerWidth);
+        chart.timeScale().applyOptions({ rightOffset: ro, rightBarStaysOnScroll: true });
         chart.timeScale().fitContent();
       } catch {
         // Abaikan jika data belum tersedia
@@ -481,7 +482,15 @@ export function createChartInteractionController({
 
   function onViewportChange() {
     closeMenu();
-    if (viewModified) positionResetBtn();
+    const chart = getChart?.();
+    if (chart) {
+      try {
+        const ro = getResponsiveRightOffset(mount?.clientWidth || window.innerWidth);
+        chart.timeScale().applyOptions({ rightOffset: ro });
+      } catch {
+        // Abaikan jika chart belum siap
+      }
+    }
   }
 
   function attach() {

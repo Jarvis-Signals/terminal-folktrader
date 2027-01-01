@@ -111,7 +111,6 @@ const dom = {
   chartMeta: $('scChartMeta'),
   chartMount: $('scChartMount'),
   chartState: $('scChartState'),
-  resetChartBtn: $('scResetChartBtn'),
   gaugeMA: $('scGaugeMA'),
   gaugeMALabel: $('scGaugeMALabel'),
   gaugeMACounts: $('scGaugeMACounts'),
@@ -975,6 +974,12 @@ function renderChartHeader(meta, quoteOrAnalysis) {
 const CHART_FONT_SIZE = 13;
 const CHART_FONT_FAMILY = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
 const CHART_PRICE_SCALE_MIN_WIDTH = 84;
+function getResponsiveRightOffset(width) {
+  const w = Number(width) || 0;
+  if (w > 0 && w < 480) return 4;
+  if (w > 0 && w < 900) return 6;
+  return 8;
+}
 
 function getChartThemeColors() {
   const isLight = document.documentElement.getAttribute('data-theme') === 'light';
@@ -1220,7 +1225,6 @@ function showChartOverlayMessage(msg) {
     return;
   }
   chartUx?.closeMenu();
-  if (dom.resetChartBtn) dom.resetChartBtn.hidden = true;
   dom.chartState.textContent = msg;
   dom.chartState.hidden = false;
 }
@@ -1243,9 +1247,14 @@ async function renderCandlestickChart(candles, isIntraday) {
       },
       grid: { vertLines: { color: colors.grid }, horzLines: { color: colors.grid } },
       crosshair: { mode: LWC.CrosshairMode.Normal },
-      localization: { priceFormatter: (price) => String(Math.round(price)) },
       rightPriceScale: { borderColor: colors.border, minimumWidth: CHART_PRICE_SCALE_MIN_WIDTH },
-      timeScale: { borderColor: colors.border, timeVisible: isIntraday, secondsVisible: false },
+      timeScale: {
+        borderColor: colors.border,
+        timeVisible: isIntraday,
+        secondsVisible: false,
+        rightOffset: getResponsiveRightOffset(dom.chartMount.clientWidth || window.innerWidth),
+        rightBarStaysOnScroll: true
+      },
       handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: true },
       handleScale: { mouseWheel: true, pinch: true, axisPressedMouseMove: { time: true, price: true }, axisDoubleClickReset: { time: true, price: true } }
     });
@@ -1255,8 +1264,7 @@ async function renderCandlestickChart(candles, isIntraday) {
       downColor: '#f04444',
       borderVisible: false,
       wickUpColor: '#00c875',
-      wickDownColor: '#f04444',
-      priceFormat: { type: 'price', precision: 0, minMove: 1 }
+      wickDownColor: '#f04444'
     });
 
     volumeSeries = chartInstance.addSeries(LWC.HistogramSeries, {
@@ -1284,7 +1292,11 @@ async function renderCandlestickChart(candles, isIntraday) {
       chartResizeObserver = new ResizeObserver((entries) => {
         const cr = entries[0]?.contentRect;
         if (cr && chartInstance && cr.width > 0 && cr.height > 0) {
-          chartInstance.applyOptions({ width: Math.floor(cr.width), height: Math.floor(cr.height) });
+          chartInstance.applyOptions({
+            width: Math.floor(cr.width),
+            height: Math.floor(cr.height),
+            timeScale: { rightOffset: getResponsiveRightOffset(cr.width) }
+          });
         }
       });
       chartResizeObserver.observe(dom.chartMount);
@@ -1293,7 +1305,6 @@ async function renderCandlestickChart(candles, isIntraday) {
     if (!chartUx) {
       chartUx = createChartInteractionController({
         mount: dom.chartMount,
-        resetBtn: dom.resetChartBtn,
         getChart: () => chartInstance,
         getMainSeries: () => candleSeries,
         getLastPrice: () => state.selectedCandles[state.selectedCandles.length - 1]?.close ?? null,
@@ -1671,14 +1682,6 @@ function bindEvents() {
     if (state.selectedTicker) {
       loadTickerChart(state.selectedTicker);
       showToast(`Memuat ulang ${state.selectedTicker}...`);
-    }
-  });
-
-  dom.resetChartBtn?.addEventListener('click', () => {
-    if (chartUx) {
-      chartUx.resetView({ silent: false });
-    } else {
-      chartInstance?.timeScale().fitContent();
     }
   });
 
