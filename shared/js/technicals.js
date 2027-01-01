@@ -551,16 +551,85 @@ export function isLastBarFinal(candles, quote = null, nowMs = Date.now()) {
   return nowMs >= day.getTime() + (9 * 60 + 15) * 60e3; // 16:15 WIB = 09:15 UTC
 }
 
+function getPivotPeriodKey(timeSec, anchor) {
+  const d = new Date((Number(timeSec) + 7 * 3600) * 1000); // WIB
+  const y = d.getUTCFullYear();
+  const m = d.getUTCMonth();
+  const day = d.getUTCDate();
+  if (anchor === 'daily') return `${y}-${m + 1}-${day}`;
+  if (anchor === 'weekly') {
+    const tmp = new Date(Date.UTC(y, m, day));
+    const dow = tmp.getUTCDay() || 7;
+    tmp.setUTCDate(tmp.getUTCDate() - dow + 1);
+    return `${tmp.getUTCFullYear()}-${tmp.getUTCMonth() + 1}-${tmp.getUTCDate()}`;
+  }
+  if (anchor === 'monthly') return `${y}-${m + 1}`;
+  if (anchor === 'quarterly') return `${y}-Q${Math.floor(m / 3) + 1}`;
+  if (anchor === 'biyearly') return `Y${Math.floor(y / 2) * 2}`;
+  if (anchor === 'triyearly') return `Y${Math.floor(y / 3) * 3}`;
+  if (anchor === 'quinquennially') return `Y${Math.floor(y / 5) * 5}`;
+  if (anchor === 'decennially') return `Y${Math.floor(y / 10) * 10}`;
+  return `Y${y}`; // yearly
+}
+
+function resolvePivotAnchor(timeframe = 'auto', chartTf = '1d') {
+  const tf = String(timeframe || 'auto').toLowerCase();
+  if (tf !== 'auto') return tf;
+  const ctf = String(chartTf || '1d').toLowerCase();
+  if (ctf === '15m') return 'daily';
+  if (ctf === '1h') return 'weekly';
+  if (ctf === '1w') return 'yearly';
+  return 'monthly';
+}
+
+function aggregatePrevPivotPeriodOhlc(candles, anchor) {
+  if (!Array.isArray(candles) || candles.length < 2) return null;
+  let lastKey = null;
+  let prevKey = null;
+  const buckets = [];
+  for (const c of candles) {
+    const t = Number(c?.time);
+    if (!Number.isFinite(t)) continue;
+    const key = getPivotPeriodKey(t, anchor);
+    if (!buckets.length || buckets[buckets.length - 1].key !== key) {
+      buckets.push({
+        key,
+        open: Number(c.open),
+        high: Number(c.high),
+        low: Number(c.low),
+        close: Number(c.close)
+      });
+    } else {
+      const b = buckets[buckets.length - 1];
+      if (Number(c.high) > b.high) b.high = Number(c.high);
+      if (Number(c.low) < b.low) b.low = Number(c.low);
+      b.close = Number(c.close);
+    }
+    lastKey = key;
+  }
+  if (buckets.length >= 2) {
+    return buckets[buckets.length - 2];
+  }
+  return null;
+}
+
 export function calcPivotPointsByType(candles, options = {}) {
   if (!Array.isArray(candles) || candles.length < 2) return null;
   const {
     type = 'traditional',
+    timeframe = 'auto',
+    chartTf = '1d',
     quote = null,
     nowMs = Date.now()
   } = options || {};
   const t = String(type || 'traditional').toLowerCase();
-  const refIdx = candles.length - (isLastBarFinal(candles, quote, nowMs) ? 1 : 2);
-  const ref = candles[refIdx];
+  const anchor = resolvePivotAnchor(timeframe, chartTf);
+
+  let ref = aggregatePrevPivotPeriodOhlc(candles, anchor);
+  if (!ref) {
+    const refIdx = candles.length - (isLastBarFinal(candles, quote, nowMs) ? 1 : 2);
+    ref = candles[refIdx];
+  }
   const o = Number(ref.open);
   const h = Number(ref.high);
   const l = Number(ref.low);
@@ -570,7 +639,7 @@ export function calcPivotPointsByType(candles, options = {}) {
   const safeO = Number.isFinite(o) && o > 0 ? o : c;
 
   let p = (h + l + c) / 3;
-  let r1, s1, r2, s2, r3, s3, r4, s4;
+  let r1, s1, r2, s2, r3, s3, r4, s4, r5, s5;
 
   if (t === 'fibonacci') {
     r1 = p + 0.382 * rng;
@@ -612,8 +681,10 @@ export function calcPivotPointsByType(candles, options = {}) {
     s3 = c - (rng * 1.1) / 4;
     r4 = c + (rng * 1.1) / 2;
     s4 = c - (rng * 1.1) / 2;
+    r5 = l > 0 ? (h / l) * c : NaN;
+    s5 = Number.isFinite(r5) ? c - (r5 - c) : NaN;
   } else {
-    // Traditional (default TradingView / Stockbit)
+    // Traditional (default TradingView PineScript v6)
     r1 = 2 * p - l;
     s1 = 2 * p - h;
     r2 = p + rng;
@@ -622,10 +693,12 @@ export function calcPivotPointsByType(candles, options = {}) {
     s3 = p * 2 - (2 * h - l);
     r4 = p * 3 + (h - 3 * l);
     s4 = p * 3 - (3 * h - l);
+    r5 = p * 4 + (h - 4 * l);
+    s5 = p * 4 - (4 * h - l);
   }
 
-  const out = { type: t, p: roundToIdxTick(p) };
-  for (const [k, v] of [['r1', r1], ['r2', r2], ['r3', r3], ['r4', r4], ['s1', s1], ['s2', s2], ['s3', s3], ['s4', s4]]) {
+  const out = { type: t, anchor, p: roundToIdxTick(p) };
+  for (const [k, v] of [['r1', r1], ['r2', r2], ['r3', r3], ['r4', r4], ['r5', r5], ['s1', s1], ['s2', s2], ['s3', s3], ['s4', s4], ['s5', s5]]) {
     if (Number.isFinite(v) && v > 0) out[k] = roundToIdxTick(v);
   }
   return out;

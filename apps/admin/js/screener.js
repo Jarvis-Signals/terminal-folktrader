@@ -1039,10 +1039,10 @@ const DEFAULT_PIVOT_SETTINGS = {
   pivotsBack: 15,
   symbolMode: 'main',
   otherSymbol: '',
-  color: '#ff9800',
+  color: '#fb8c00',
   lineWidth: 1,
   showLabels: true,
-  levels: { r4: true, r3: true, r2: true, r1: true, p: true, s1: true, s2: true, s3: true, s4: true },
+  levels: { r5: true, r4: true, r3: true, r2: true, r1: true, p: true, s1: true, s2: true, s3: true, s4: true, s5: true },
   visibility: { '15m': true, '1h': true, '1d': true, '1w': true }
 };
 
@@ -1288,13 +1288,16 @@ function applyChartOverlays() {
     const visibleOnTf = pivotSettings.visibility?.[tfKey] !== false;
     const p = calcPivotPointsByType(state.selectedCandles, {
       type: pivotSettings.type,
+      timeframe: pivotSettings.timeframe,
+      chartTf: tfKey,
       quote: state.selectedQuote
     }) || state.selectedAnalysis?.pivots;
     if (visibleOnTf && p) {
-      const baseColor = pivotSettings.color || '#ff9800';
+      const baseColor = pivotSettings.color || '#fb8c00';
       const lw = Number(pivotSettings.lineWidth) === 2 ? 2 : 1;
       const showLbl = pivotSettings.showLabels !== false;
       const defs = [
+        ['r5', 'R5', p.r5],
         ['r4', 'R4', p.r4],
         ['r3', 'R3', p.r3],
         ['r2', 'R2', p.r2],
@@ -1303,7 +1306,8 @@ function applyChartOverlays() {
         ['s1', 'S1', p.s1],
         ['s2', 'S2', p.s2],
         ['s3', 'S3', p.s3],
-        ['s4', 'S4', p.s4]
+        ['s4', 'S4', p.s4],
+        ['s5', 'S5', p.s5]
       ];
       for (const [key, title, price] of defs) {
         if (pivotSettings.levels?.[key] !== false && Number.isFinite(price)) {
