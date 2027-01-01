@@ -26,6 +26,7 @@ import {
   calcSMASeries,
   calcEMASeries,
   calcRSISeries,
+  calcRSIDivergenceSeries,
   calcStochasticSeries,
   calcMACDSeries,
   calcFisherSeries,
@@ -1265,18 +1266,27 @@ function applyOscillatorPanes() {
   }
 
   if (osc.rsi) {
-    const data = calcRSISeries(candles, 14);
+    const data = calcRSIDivergenceSeries(candles, 5, 14);
     if (data.length) {
       const s = chartInstance.addSeries(chartLwc.LineSeries, {
-        color: '#a855f7',
-        lineWidth: 1.6,
+        color: '#00e676',
+        lineWidth: 2,
         priceLineVisible: false,
-        title: 'RSI(14)'
+        priceFormat: { type: 'price', precision: 2, minMove: 0.01 },
+        title: 'RSI Div(5,14)'
       }, paneIdx);
-      s.setData(data);
-      s.createPriceLine({ price: 70, color: 'rgba(240, 68, 68, 0.55)', lineWidth: 1, lineStyle: chartLwc.LineStyle.Dashed, axisLabelVisible: false, title: '70' });
-      s.createPriceLine({ price: 50, color: 'rgba(138, 147, 162, 0.45)', lineWidth: 1, lineStyle: chartLwc.LineStyle.Dotted, axisLabelVisible: false });
-      s.createPriceLine({ price: 30, color: 'rgba(0, 200, 117, 0.55)', lineWidth: 1, lineStyle: chartLwc.LineStyle.Dashed, axisLabelVisible: false, title: '30' });
+      s.setData(data.map((d) => ({
+        time: d.time,
+        value: d.value,
+        color: d.value > 0 ? '#00e676' : '#ff4d4f'
+      })));
+      s.createPriceLine({
+        price: 0,
+        color: 'rgba(138, 147, 162, 0.6)',
+        lineWidth: 1,
+        lineStyle: chartLwc.LineStyle.Dashed,
+        axisLabelVisible: false
+      });
       oscSeriesList.push(s);
       paneIdx += 1;
     }

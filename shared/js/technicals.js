@@ -164,6 +164,28 @@ export function calcRSISeries(candles, period = 14) {
   return out;
 }
 
+export function calcRSIDivergenceSeries(candles, fastPeriod = 5, slowPeriod = 14) {
+  if (!Array.isArray(candles) || candles.length <= Math.max(fastPeriod, slowPeriod)) return [];
+  const fastSeries = calcRSISeries(candles, fastPeriod);
+  const slowSeries = calcRSISeries(candles, slowPeriod);
+  if (!fastSeries.length || !slowSeries.length) return [];
+  const fastMap = new Map(fastSeries.map((d) => [d.time, d.value]));
+  const out = [];
+  for (const s of slowSeries) {
+    const f = fastMap.get(s.time);
+    if (!Number.isFinite(f) || !Number.isFinite(s.value)) continue;
+    const divergence = roundNum(f - s.value, 2);
+    out.push({
+      time: s.time,
+      value: divergence,
+      fast: f,
+      slow: s.value
+    });
+  }
+  return out;
+}
+
+
 export function calcStochasticSeries(candles, kPeriod = 14, kSmooth = 3, dPeriod = 3) {
   if (!Array.isArray(candles) || candles.length < kPeriod + kSmooth + dPeriod) return [];
   const rawK = [];
