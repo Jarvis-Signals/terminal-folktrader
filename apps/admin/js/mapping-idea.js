@@ -2228,9 +2228,7 @@ function renderFeed() {
           <a href="${detailHref}" class="mi-tv-title-link" data-open-id="${escapeHtml(item.id)}">
             <h3 class="mi-tv-title">${escapeHtml(item.title)}</h3>
           </a>
-          <a href="${detailHref}" class="mi-tv-excerpt-link" data-open-id="${escapeHtml(item.id)}" tabindex="-1">
-            ${escapeHtml(excerpt)}
-          </a>
+          <a href="${detailHref}" class="mi-tv-excerpt-link" data-open-id="${escapeHtml(item.id)}" tabindex="-1">${escapeHtml(excerpt)}</a>
         </div>
 
         <div class="mi-tv-media-group">

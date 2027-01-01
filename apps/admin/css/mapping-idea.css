@@ -413,7 +413,7 @@
 
 /* Middle 16:9 Preview (preview-ky9wu9YA) */
 .mi-tv-media-group {
-  margin-top: auto;
+  flex: 1;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -740,6 +740,7 @@
 
 /* Card Footer (credsButtonsRow-lrryjqtG) */
 .mi-tv-foot {
+  margin-top: auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
