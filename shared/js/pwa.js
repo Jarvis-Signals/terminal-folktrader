@@ -49,9 +49,190 @@ function canRegisterServiceWorker() {
   );
 }
 
-export function initPWA({ showToast, onModalChange, onBannerChange } = {}) {
+function initPullToRefresh({ showToast, onRefresh } = {}) {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  if (document.getElementById('dti-ptr-style')) return;
+
+  const style = document.createElement('style');
+  style.id = 'dti-ptr-style';
+  style.textContent = `
+    .dti-ptr {
+      position: fixed;
+      top: 0;
+      left: 50%;
+      z-index: 9999;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: var(--bg-card, #181c24);
+      border: 1px solid var(--border, rgba(148, 163, 184, 0.2));
+      color: var(--text-main, #f1f5f9);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+      font-size: 0.78rem;
+      font-weight: 600;
+      line-height: 1;
+      pointer-events: none;
+      opacity: 0;
+      transform: translate(-50%, -120%);
+      transition: transform 0.22s ease, opacity 0.18s ease;
+    }
+    .dti-ptr.is-dragging {
+      transition: none;
+    }
+    .dti-ptr.is-visible {
+      opacity: 1;
+    }
+    .dti-ptr-icon {
+      width: 16px;
+      height: 16px;
+      color: var(--primary, #38bdf8);
+      transition: transform 0.16s ease;
+      flex-shrink: 0;
+    }
+    .dti-ptr.is-ready .dti-ptr-icon {
+      transform: rotate(180deg);
+    }
+    .dti-ptr.is-refreshing .dti-ptr-icon {
+      animation: dtiPtrSpin 0.75s linear infinite;
+    }
+    @keyframes dtiPtrSpin {
+      to { transform: rotate(360deg); }
+    }
+  `;
+  document.head.appendChild(style);
+
+  const indicator = document.createElement('div');
+  indicator.className = 'dti-ptr';
+  indicator.setAttribute('aria-hidden', 'true');
+  indicator.innerHTML =
+    '<svg class="dti-ptr-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' +
+    '<path d="M12 5v14"></path><path d="m19 12-7 7-7-7"></path>' +
+    '</svg>' +
+    '<span class="dti-ptr-text">Tarik untuk memuat ulang</span>';
+  document.body.appendChild(indicator);
+
+  const labelEl = indicator.querySelector('.dti-ptr-text');
+  const iconEl = indicator.querySelector('.dti-ptr-icon');
+  const ARROW_SVG = '<path d="M12 5v14"></path><path d="m19 12-7 7-7-7"></path>';
+  const SPINNER_SVG = '<path d="M21 12a9 9 0 1 1-6.219-8.56"></path>';
+
+  const THRESHOLD = 68;
+  const MAX_PULL = 110;
+  let startY = 0;
+  let startX = 0;
+  let pullDist = 0;
+  let tracking = false;
+  let refreshing = false;
+
+  const isScrollableAncestorScrolled = (el) => {
+    let cur = el;
+    while (cur && cur !== document.body && cur !== document.documentElement) {
+      if (cur.scrollTop > 0) return true;
+      cur = cur.parentElement;
+    }
+    return false;
+  };
+
+  const isInteractiveTarget = (el) =>
+    Boolean(el && el.closest && el.closest('input, textarea, select, [contenteditable="true"]'));
+
+  const resetIndicator = () => {
+    pullDist = 0;
+    tracking = false;
+    indicator.classList.remove('is-dragging', 'is-visible', 'is-ready', 'is-refreshing');
+    indicator.style.transform = 'translate(-50%, -120%)';
+    if (iconEl) iconEl.innerHTML = ARROW_SVG;
+    if (labelEl) labelEl.textContent = 'Tarik untuk memuat ulang';
+  };
+
+  window.addEventListener('touchstart', (e) => {
+    if (refreshing || e.touches.length !== 1) return;
+    if (document.body.classList.contains('modal-open') || document.querySelector('.modal-backdrop.open')) return;
+    if ((window.scrollY || document.documentElement.scrollTop || 0) > 0) return;
+    if (isInteractiveTarget(e.target) || isScrollableAncestorScrolled(e.target)) return;
+
+    startX = e.touches[0].clientX;
+    startY = e.touches[0].clientY;
+    pullDist = 0;
+    tracking = true;
+  }, { passive: true });
+
+  window.addEventListener('touchmove', (e) => {
+    if (!tracking || refreshing || e.touches.length !== 1) return;
+
+    const dx = e.touches[0].clientX - startX;
+    const dy = e.touches[0].clientY - startY;
+
+    if (dy <= 0 || Math.abs(dx) > Math.abs(dy)) {
+      if (pullDist === 0) tracking = false;
+      return;
+    }
+
+    if ((window.scrollY || document.documentElement.scrollTop || 0) > 0) {
+      resetIndicator();
+      return;
+    }
+
+    pullDist = Math.min(MAX_PULL, dy * 0.45);
+    if (pullDist > 6) {
+      e.preventDefault();
+      const ready = pullDist >= THRESHOLD;
+      indicator.classList.add('is-dragging', 'is-visible');
+      indicator.classList.toggle('is-ready', ready);
+      indicator.style.transform = `translate(-50%, ${Math.round(pullDist - 36)}px)`;
+      if (labelEl) labelEl.textContent = ready ? 'Lepaskan untuk memuat ulang' : 'Tarik untuk memuat ulang';
+    }
+  }, { passive: false });
+
+  const onTouchEnd = () => {
+    if (!tracking || refreshing) return;
+    const shouldRefresh = pullDist >= THRESHOLD;
+    tracking = false;
+    indicator.classList.remove('is-dragging');
+
+    if (!shouldRefresh) {
+      resetIndicator();
+      return;
+    }
+
+    if (navigator.onLine === false) {
+      if (typeof showToast === 'function') showToast('Tidak dapat memuat ulang saat offline.');
+      resetIndicator();
+      return;
+    }
+
+    refreshing = true;
+    indicator.classList.remove('is-ready');
+    indicator.classList.add('is-visible', 'is-refreshing');
+    indicator.style.transform = 'translate(-50%, 18px)';
+    if (iconEl) iconEl.innerHTML = SPINNER_SVG;
+    if (labelEl) labelEl.textContent = 'Memperbarui...';
+
+    if (typeof onRefresh === 'function') {
+      Promise.resolve(onRefresh())
+        .catch(() => {})
+        .finally(() => {
+          refreshing = false;
+          resetIndicator();
+        });
+      return;
+    }
+
+    setTimeout(() => {
+      window.location.reload();
+    }, 280);
+  };
+
+  window.addEventListener('touchend', onTouchEnd, { passive: true });
+  window.addEventListener('touchcancel', resetIndicator, { passive: true });
+}
+
+export function initPWA({ showToast, onModalChange, onBannerChange, onRefresh } = {}) {
   if (pwaInitialized) return;
   pwaInitialized = true;
+  initPullToRefresh({ showToast, onRefresh });
 
   const installBtn = document.getElementById('installBtn');
   const updateBanner = document.getElementById('updateBanner');
