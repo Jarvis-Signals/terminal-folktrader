@@ -375,6 +375,9 @@ function updateMarketNotice() {
   } else if (!fbOk) {
     dom.notice.classList.add('is-warn');
     dom.noticeText.textContent = 'Snapshot belum terhubung — gunakan kotak Cek kode untuk analisa live satuan.';
+  } else if (state.dbError) {
+    dom.notice.classList.add('is-warn');
+    dom.noticeText.textContent = 'Firestore tidak dapat dihubungi — gunakan kotak Cek kode untuk analisa live satuan.';
   } else {
     dom.notice.classList.add('is-success');
     dom.noticeText.textContent = 'Terhubung ke Cloud Firestore — data & chart live siap digunakan.';
@@ -1419,6 +1422,8 @@ async function subscribeCurrentSnapshot() {
       docId,
       (data) => {
         if (docId !== `${state.universe}_${state.snapTf}`) return;
+        state.dbError = false;
+        updateMarketNotice();
         state.snapshot = data && Array.isArray(data.items) ? data : null;
         if (state.snapshot) writeSnapCache(docId, state.snapshot);
         renderAll();
@@ -1437,11 +1442,15 @@ async function subscribeCurrentSnapshot() {
       (err) => {
         console.warn('subscribeScreenerSnapshot error:', err);
         setStatus('Gagal membaca snapshot Firestore.');
+        state.dbError = true;
+        updateMarketNotice();
       }
     );
   } catch (err) {
     console.warn('subscribeScreenerSnapshot init error:', err);
     setStatus('Gagal terhubung ke Firestore.');
+    state.dbError = true;
+    updateMarketNotice();
     if (!state.selectedTicker) selectTicker('BBCA', { loadChart: true });
   }
 }
