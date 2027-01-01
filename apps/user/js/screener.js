@@ -1645,7 +1645,6 @@ function bindEvents() {
   });
 }
 
-
 async function init() {
   initTheme();
   applyAppVersion();
@@ -1658,8 +1657,6 @@ async function init() {
   initDisclaimer({ onModalChange: syncModalOpenClass, bindEscape: false });
   initTour({ mode: 'user', page: 'screener', auto: false, onModalChange: syncModalOpenClass });
   initPWA({ showToast, onModalChange: syncModalOpenClass });
-
-
 
   if (isScreenerFirebaseConfigured()) {
     subscribeUniverseConfig((cfg) => {
