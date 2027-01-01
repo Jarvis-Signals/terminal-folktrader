@@ -1167,20 +1167,38 @@ function applyOscillatorPanes() {
   if (osc.fisher) {
     const data = calcFisherSeries(candles, 9);
     if (data.length) {
+      const fisherPriceFormat = { type: 'price', precision: 2, minMove: 0.01 };
       const fSeries = chartInstance.addSeries(chartLwc.LineSeries, {
-        color: '#00c875',
-        lineWidth: 1.6,
+        color: '#2962ff',
+        lineWidth: 2,
         priceLineVisible: false,
-        title: 'Fisher(9)'
+        priceFormat: fisherPriceFormat,
+        title: 'Fisher'
       }, paneIdx);
       fSeries.setData(data.map((d) => ({ time: d.time, value: d.fisher })));
-      fSeries.createPriceLine({ price: 0, color: 'rgba(138, 147, 162, 0.45)', lineWidth: 1, lineStyle: chartLwc.LineStyle.Dotted, axisLabelVisible: false });
+      const guideLevels = [
+        { price: 1.5, color: 'rgba(239, 83, 80, 0.45)', style: chartLwc.LineStyle.Dashed },
+        { price: 0.75, color: 'rgba(138, 147, 162, 0.3)', style: chartLwc.LineStyle.Dotted },
+        { price: 0, color: 'rgba(138, 147, 162, 0.55)', style: chartLwc.LineStyle.Dashed },
+        { price: -0.75, color: 'rgba(138, 147, 162, 0.3)', style: chartLwc.LineStyle.Dotted },
+        { price: -1.5, color: 'rgba(38, 166, 154, 0.45)', style: chartLwc.LineStyle.Dashed }
+      ];
+      guideLevels.forEach((lvl) => {
+        fSeries.createPriceLine({
+          price: lvl.price,
+          color: lvl.color,
+          lineWidth: 1,
+          lineStyle: lvl.style,
+          axisLabelVisible: false
+        });
+      });
       oscSeriesList.push(fSeries);
 
       const tSeries = chartInstance.addSeries(chartLwc.LineSeries, {
-        color: '#f59e0b',
-        lineWidth: 1.3,
+        color: '#ff6d00',
+        lineWidth: 1.5,
         priceLineVisible: false,
+        priceFormat: fisherPriceFormat,
         title: 'Trigger'
       }, paneIdx);
       tSeries.setData(data.map((d) => ({ time: d.time, value: d.trigger })));

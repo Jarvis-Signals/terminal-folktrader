@@ -640,9 +640,9 @@
 }
 
 .sc-osc-btn.active[data-osc="fisher"] {
-  border-color: #00c875;
-  color: #00c875;
-  background: rgba(0, 200, 117, 0.12);
+  border-color: #2962ff;
+  color: #2962ff;
+  background: rgba(41, 98, 255, 0.12);
 }
 
 .sc-osc-btn.active[data-osc="macd"] {
