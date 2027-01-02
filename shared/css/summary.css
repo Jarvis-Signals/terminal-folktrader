@@ -7,7 +7,7 @@
   width: 100%;
   max-width: 1320px;
   margin: 0 auto;
-  padding: 14px max(12px, env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  padding: 14px 12px 32px;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -17,14 +17,14 @@
 
 @media (min-width: 640px) {
   .sm-main {
-    padding: 18px max(18px, env(safe-area-inset-right)) calc(36px + env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+    padding: 18px 18px 36px;
     gap: 16px;
   }
 }
 
 @media (min-width: 1024px) {
   .sm-main {
-    padding: 20px max(24px, env(safe-area-inset-right)) calc(44px + env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+    padding: 20px 24px 44px;
     gap: 18px;
   }
 }
@@ -79,15 +79,8 @@
   align-items: center;
   gap: 8px;
   width: 100%;
-  max-width: none;
+  max-width: 420px;
   min-width: 0;
-}
-
-@media (min-width: 860px) {
-  .sm-search-form {
-    max-width: 420px;
-    flex: 0 1 420px;
-  }
 }
 
 .sm-search-input {
@@ -119,7 +112,6 @@
 }
 
 .sm-search-btn {
-  flex-shrink: 0;
   height: 36px;
   padding: 0 16px;
   border-radius: var(--radius-sm);
@@ -139,23 +131,6 @@
 
 .sm-search-btn:active {
   transform: scale(0.98);
-}
-
-.sm-search-btn:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
-}
-
-/* Cegah iOS auto-zoom & jaga tinggi tombol tetap sejajar di < 640px */
-@media (max-width: 639px) {
-  .sm-search-input {
-    font-size: 16px;
-    height: 40px;
-  }
-
-  .sm-search-btn {
-    height: 40px;
-  }
 }
 
 .sm-chips {
@@ -235,11 +210,6 @@
   min-width: 0;
 }
 
-.sm-hero-left > div:not(.sm-logo) {
-  min-width: 0;
-  flex: 1 1 auto;
-}
-
 .sm-logo {
   width: 46px;
   height: 46px;
@@ -269,16 +239,12 @@
   color: var(--text-main);
   line-height: 1.25;
   letter-spacing: -0.01em;
-  overflow-wrap: anywhere;
-  word-break: break-word;
 }
 
 .sm-hero-sub {
   margin: 3px 0 0;
   font-size: 0.76rem;
   color: var(--text-muted);
-  overflow-wrap: anywhere;
-  word-break: break-word;
 }
 
 .sm-hero-right {
@@ -450,21 +416,10 @@
   color: var(--primary);
 }
 
-/* Ring fokus inset agar tidak terpotong oleh overflow pada .sm-chips / .sm-seg */
-.sm-chip:focus-visible,
-.sm-seg-btn:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: -2px;
-}
-
 /* Chart Wrap */
 .sm-chart-wrap {
   width: 100%;
-  min-width: 0;
-  max-width: 100%;
   overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-  overscroll-behavior-x: contain;
   scrollbar-width: thin;
 }
 
@@ -472,20 +427,6 @@
   width: 100%;
   height: auto;
   display: block;
-}
-
-/* Kelas dipakai sebagai acuan utama; selektor ID dipertahankan sampai HTML/JS ikut diselaraskan */
-.sm-svg--wide,
-#smEpsChart .sm-svg,
-#smRevChart .sm-svg {
-  min-width: 480px;
-}
-
-.sm-svg--recs,
-#smRecsChart .sm-svg {
-  min-width: 220px;
-  max-width: 340px;
-  margin: 0 auto;
 }
 
 .sm-legend-dot {
@@ -508,7 +449,7 @@
 /* Analyst Price Target Range */
 .sm-target-wrap {
   position: relative;
-  padding: 50px 10px 88px;
+  padding: 46px 8px 48px;
 }
 
 .sm-target-track {
@@ -532,11 +473,9 @@
 .sm-target-dot--avg { background: var(--primary); border: 2px solid var(--bg-card); width: 12px; height: 12px; }
 .sm-target-dot--cur { background: var(--text-main); border: 2px solid var(--bg-card); width: 11px; height: 11px; }
 
-/* Catatan: nilai left inline dari JS sebaiknya di-clamp (mis. 14%–86%) agar tidak melewati tepi */
 .sm-target-badge {
   position: absolute;
   transform: translateX(-50%);
-  max-width: calc(100% - 12px);
   padding: 5px 10px;
   border-radius: var(--radius-sm);
   font-size: 0.78rem;
@@ -556,7 +495,7 @@
 }
 
 .sm-target-badge--avg {
-  top: 0;
+  top: -2px;
   border: 1px solid var(--primary);
   color: var(--primary);
 }
@@ -569,10 +508,9 @@
 
 .sm-target-end {
   position: absolute;
-  top: 14px;
+  top: 15px;
   font-size: 0.76rem;
   font-weight: 700;
-  line-height: 1.25;
   color: var(--text-main);
   font-variant-numeric: tabular-nums;
 }
@@ -581,7 +519,6 @@
   display: block;
   font-size: 0.68rem;
   font-weight: 500;
-  line-height: 1.25;
   color: var(--text-muted);
 }
 
@@ -596,32 +533,19 @@
   align-items: center;
 }
 
-.sm-rec-layout > * {
-  min-width: 0;
-  max-width: 100%;
-}
-
 @media (min-width: 520px) {
   .sm-rec-layout {
-    grid-template-columns: minmax(0, 1fr) 148px;
-  }
-}
-
-@media (min-width: 900px) {
-  .sm-rec-layout {
-    grid-template-columns: minmax(0, 1fr) 140px;
+    grid-template-columns: 1fr 148px;
   }
 }
 
 .sm-rec-legend {
   display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 6px 12px;
-  font-size: 0.72rem;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 0.75rem;
   color: var(--text-muted);
-  padding: 9px 10px;
+  padding: 10px 12px;
   border-radius: var(--radius-md);
   background: var(--bg-card-inner);
   border: 1px solid var(--border);
@@ -630,24 +554,8 @@
 .sm-rec-legend-item {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   font-weight: 600;
-  white-space: nowrap;
-}
-
-@media (min-width: 520px) {
-  .sm-rec-legend {
-    flex-direction: column;
-    flex-wrap: nowrap;
-    justify-content: flex-start;
-    gap: 7px;
-    font-size: 0.75rem;
-    padding: 10px 12px;
-  }
-
-  .sm-rec-legend-item {
-    gap: 8px;
-  }
 }
 
 .sm-rec-legend-dot {
@@ -688,15 +596,12 @@
   color: var(--text-muted);
   font-weight: 500;
   padding-right: 12px;
-  word-break: break-word;
-  overflow-wrap: anywhere;
 }
 
 .sm-stat-table td:last-child {
   text-align: right;
   color: var(--text-main);
   font-weight: 700;
-  white-space: nowrap;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -735,126 +640,16 @@
 .sm-eps-status.miss { color: var(--danger); font-weight: 700; }
 .sm-eps-status.est { color: var(--text-muted); font-weight: 600; }
 
-/* Mobile compact polish & EPS footer satu baris */
+/* Mobile compact polish */
 @media (max-width: 480px) {
   .sm-card {
-    padding: 14px;
+    padding: 14px 14px;
     gap: 10px;
   }
-
   .sm-hero {
     padding: 14px;
   }
-
   .sm-price {
     font-size: 1.35rem;
-  }
-
-  .sm-eps-grid {
-    display: flex;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    overscroll-behavior-x: contain;
-    scrollbar-width: none;
-    gap: 6px;
-  }
-
-  .sm-eps-grid::-webkit-scrollbar {
-    display: none;
-  }
-
-  .sm-eps-grid > div {
-    flex: 1 0 58px;
-    min-width: 58px;
-  }
-}
-
-/* Analyst Price Targets di layar sangat sempit */
-@media (max-width: 420px) {
-  .sm-target-wrap {
-    padding: 46px 8px 82px;
-  }
-
-  .sm-target-badge {
-    font-size: 0.72rem;
-    padding: 4px 8px;
-  }
-
-  .sm-target-end {
-    font-size: 0.7rem;
-  }
-}
-
-/* Touch target layar sentuh (termasuk tablet >= 640px agar bebas auto-zoom iOS) */
-@media (pointer: coarse) {
-  .sm-search-input {
-    font-size: 16px;
-    height: 44px;
-    min-height: 44px;
-  }
-
-  .sm-search-btn {
-    height: 44px;
-    min-height: 44px;
-  }
-
-  .sm-chip {
-    min-height: 36px;
-    padding: 0 13px;
-    display: inline-flex;
-    align-items: center;
-  }
-
-  .sm-seg-btn {
-    min-height: 36px;
-    padding: 6px 12px;
-  }
-}
-
-/* Landscape viewport pendek (ponsel diputar miring) */
-@media (max-height: 520px) and (orientation: landscape) {
-  .sm-main {
-    padding-top: 10px;
-    padding-bottom: calc(20px + env(safe-area-inset-bottom));
-    gap: 10px;
-  }
-
-  .sm-hero {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-    padding: 12px 14px;
-  }
-
-  .sm-hero-right {
-    align-items: flex-end;
-  }
-
-  .sm-price {
-    font-size: 1.3rem;
-  }
-
-  .sm-card {
-    padding: 12px 14px;
-    gap: 8px;
-  }
-}
-
-@media (max-height: 520px) and (orientation: landscape) and (min-width: 640px) {
-  .sm-grid-2 {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
-  }
-
-  /* Tahan 1 kolom untuk chart & price target agar tidak terjepit di landscape ponsel */
-  .sm-grid-2:has(.sm-chart-wrap, .sm-target-wrap) {
-    grid-template-columns: 1fr;
-  }
-}
-
-@media (max-height: 520px) and (orientation: landscape) and (min-width: 1024px) {
-  .sm-grid-2:has(.sm-chart-wrap, .sm-target-wrap) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
